@@ -130,3 +130,9 @@ go test ./...
 
 The first run of the PDFium tests compiles the engine, which takes a few
 seconds; later runs reuse it from the system's temporary directory.
+
+## License
+
+MIT. The engines it runs keep their own licenses: PDFium (BSD 3-Clause
+and Apache 2.0) through go-pdfium (MIT) on wazero (Apache 2.0), and Folio
+(Apache 2.0). ggui is Apache 2.0.
