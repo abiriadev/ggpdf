@@ -1,0 +1,9 @@
+# Binaries
+/bin/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# `go build` inside an example directory drops a binary named after it.
+/examples/viewer/viewer
