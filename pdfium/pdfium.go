@@ -25,7 +25,6 @@ import (
 	"time"
 
 	"github.com/abiriadev/ggpdf"
-	gopdfium "github.com/klippa-app/go-pdfium"
 	"github.com/klippa-app/go-pdfium/enums"
 	"github.com/klippa-app/go-pdfium/references"
 	"github.com/klippa-app/go-pdfium/requests"
@@ -51,7 +50,7 @@ type Options struct {
 // each document: starting it is the expensive part.
 type Engine struct {
 	mu       sync.Mutex // PDFium is not safe for concurrent use
-	instance gopdfium.Pdfium
+	instance calls
 	closers  []func()
 	closed   bool
 }
@@ -193,7 +192,7 @@ func (d *document) Close() error {
 }
 
 // with runs fn with the engine to itself.
-func (d *document) with(ctx context.Context, what string, fn func(gopdfium.Pdfium) error) error {
+func (d *document) with(ctx context.Context, what string, fn func(calls) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -228,7 +227,7 @@ func (d *document) PageSize(page int) (ggpdf.Size, error) {
 		return ggpdf.Size{}, err
 	}
 	var size ggpdf.Size
-	err := d.with(context.Background(), fmt.Sprintf("page %d", page+1), func(p gopdfium.Pdfium) error {
+	err := d.with(context.Background(), fmt.Sprintf("page %d", page+1), func(p calls) error {
 		out, err := p.GetPageSize(&requests.GetPageSize{Page: d.page(page)})
 		if err == nil {
 			size = ggpdf.Size{W: out.Width, H: out.Height}
@@ -246,7 +245,7 @@ func (d *document) Render(ctx context.Context, page int, scale float64) (*image.
 		return nil, errors.New("ggpdf/pdfium: scale must be positive")
 	}
 	var img *image.RGBA
-	err := d.with(ctx, fmt.Sprintf("page %d", page+1), func(p gopdfium.Pdfium) error {
+	err := d.with(ctx, fmt.Sprintf("page %d", page+1), func(p calls) error {
 		size, err := p.GetPageSize(&requests.GetPageSize{Page: d.page(page)})
 		if err != nil {
 			return err
@@ -277,7 +276,7 @@ func (d *document) Render(ctx context.Context, page int, scale float64) (*image.
 // origin at the bottom left before rotation and cropping, into page
 // space. PDFium answers in whole device pixels, so it is asked about a
 // device unitsPerPoint times the page's size and about points far apart.
-func (d *document) toPage(p gopdfium.Pdfium, page int) (ggpdf.Affine, error) {
+func (d *document) toPage(p calls, page int) (ggpdf.Affine, error) {
 	const unitsPerPoint, far = 64, 1024
 	size, err := p.GetPageSize(&requests.GetPageSize{Page: d.page(page)})
 	if err != nil {
@@ -312,7 +311,7 @@ func (d *document) Text(ctx context.Context, page int) (*ggpdf.Text, error) {
 		return nil, err
 	}
 	text := &ggpdf.Text{}
-	err := d.with(ctx, fmt.Sprintf("text of page %d", page+1), func(p gopdfium.Pdfium) error {
+	err := d.with(ctx, fmt.Sprintf("text of page %d", page+1), func(p calls) error {
 		m, err := d.toPage(p, page)
 		if err != nil {
 			return err
@@ -343,7 +342,7 @@ func (d *document) Text(ctx context.Context, page int) (*ggpdf.Text, error) {
 }
 
 // target is where a destination leads. The engine is already held.
-func (d *document) target(p gopdfium.Pdfium, dest *responses.DestInfo) ggpdf.Target {
+func (d *document) target(p calls, dest *responses.DestInfo) ggpdf.Target {
 	if dest == nil || dest.PageIndex < 0 || dest.PageIndex >= d.pages {
 		return ggpdf.NoTarget
 	}
@@ -365,7 +364,7 @@ func (d *document) Links(ctx context.Context, page int) ([]ggpdf.Link, error) {
 		return nil, err
 	}
 	var links []ggpdf.Link
-	err := d.with(ctx, fmt.Sprintf("links of page %d", page+1), func(p gopdfium.Pdfium) error {
+	err := d.with(ctx, fmt.Sprintf("links of page %d", page+1), func(p calls) error {
 		m, err := d.toPage(p, page)
 		if err != nil {
 			return err
@@ -411,7 +410,7 @@ func (d *document) Links(ctx context.Context, page int) ([]ggpdf.Link, error) {
 
 func (d *document) Outline(ctx context.Context) ([]ggpdf.OutlineItem, error) {
 	var items []ggpdf.OutlineItem
-	err := d.with(ctx, "outline", func(p gopdfium.Pdfium) error {
+	err := d.with(ctx, "outline", func(p calls) error {
 		out, err := p.GetBookmarks(&requests.GetBookmarks{Document: d.handle})
 		if err != nil {
 			return err
@@ -425,7 +424,7 @@ func (d *document) Outline(ctx context.Context) ([]ggpdf.OutlineItem, error) {
 	return items, nil
 }
 
-func (d *document) outline(p gopdfium.Pdfium, marks []responses.GetBookmarksBookmark) []ggpdf.OutlineItem {
+func (d *document) outline(p calls, marks []responses.GetBookmarksBookmark) []ggpdf.OutlineItem {
 	if len(marks) == 0 {
 		return nil
 	}

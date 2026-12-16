@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/abiriadev/ggpdf"
-	gopdfium "github.com/klippa-app/go-pdfium"
 	"github.com/klippa-app/go-pdfium/enums"
 	"github.com/klippa-app/go-pdfium/references"
 	"github.com/klippa-app/go-pdfium/requests"
@@ -62,7 +61,7 @@ func (d *document) Annotations(ctx context.Context, page int) ([]ggpdf.Annotatio
 		return nil, err
 	}
 	var out []ggpdf.Annotation
-	err := d.with(ctx, fmt.Sprintf("page %d", page+1), func(p gopdfium.Pdfium) error {
+	err := d.with(ctx, fmt.Sprintf("page %d", page+1), func(p calls) error {
 		m, err := d.toPage(p, page)
 		if err != nil {
 			return err
@@ -89,7 +88,7 @@ func (d *document) Annotations(ctx context.Context, page int) ([]ggpdf.Annotatio
 }
 
 // annot runs fn on the i-th annotation of a page.
-func (d *document) annot(p gopdfium.Pdfium, page, i int, fn func(references.FPDF_ANNOTATION) error) error {
+func (d *document) annot(p calls, page, i int, fn func(references.FPDF_ANNOTATION) error) error {
 	got, err := p.FPDFPage_GetAnnot(&requests.FPDFPage_GetAnnot{Page: d.page(page), Index: i})
 	if err != nil {
 		return err
@@ -100,7 +99,7 @@ func (d *document) annot(p gopdfium.Pdfium, page, i int, fn func(references.FPDF
 
 // read reads the i-th annotation of a page, and reports whether it is
 // one ggpdf has here.
-func read(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, m ggpdf.Affine, i int) (ggpdf.Annotation, bool, error) {
+func read(p calls, h references.FPDF_ANNOTATION, m ggpdf.Affine, i int) (ggpdf.Annotation, bool, error) {
 	sub, err := p.FPDFAnnot_GetSubtype(&requests.FPDFAnnot_GetSubtype{Annotation: h})
 	if err != nil || leftOut(sub.Subtype) {
 		return ggpdf.Annotation{}, false, err
@@ -137,7 +136,7 @@ func read(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, m ggpdf.Affine, i int
 
 // stringValue is the text under key of an annotation's dictionary, and
 // empty when it has none.
-func stringValue(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, key string) string {
+func stringValue(p calls, h references.FPDF_ANNOTATION, key string) string {
 	v, err := p.FPDFAnnot_GetStringValue(&requests.FPDFAnnot_GetStringValue{Annotation: h, Key: key})
 	if err != nil {
 		return ""
@@ -149,7 +148,7 @@ func stringValue(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, key string) st
 // annotation with no appearance of its own; one with an appearance, as
 // every annotation gets once its page is drawn, is drawn in the colour of
 // what the appearance paints.
-func colorOf(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, k ggpdf.AnnotationKind) color.NRGBA {
+func colorOf(p calls, h references.FPDF_ANNOTATION, k ggpdf.AnnotationKind) color.NRGBA {
 	if c, err := p.FPDFAnnot_GetColor(&requests.FPDFAnnot_GetColor{Annotation: h, ColorType: enums.FPDFANNOT_COLORTYPE_Color}); err == nil {
 		return color.NRGBA{uint8(c.R), uint8(c.G), uint8(c.B), uint8(c.A)}
 	}
@@ -244,7 +243,7 @@ func (d *document) AddAnnotation(ctx context.Context, page int, a ggpdf.Annotati
 	if a.ID == "" {
 		a.ID = newID()
 	}
-	err := d.with(ctx, fmt.Sprintf("page %d", page+1), func(p gopdfium.Pdfium) error {
+	err := d.with(ctx, fmt.Sprintf("page %d", page+1), func(p calls) error {
 		m, err := d.toPage(p, page)
 		if err != nil {
 			return err
@@ -270,7 +269,7 @@ func (d *document) AddAnnotation(ctx context.Context, page int, a ggpdf.Annotati
 }
 
 // fill gives an annotation just made what a says of it.
-func fill(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, inv ggpdf.Affine, a ggpdf.Annotation) error {
+func fill(p calls, h references.FPDF_ANNOTATION, inv ggpdf.Affine, a ggpdf.Annotation) error {
 	for _, l := range a.Lines {
 		if _, err := p.FPDFAnnot_AppendAttachmentPoints(&requests.FPDFAnnot_AppendAttachmentPoints{Annotation: h, AttachmentPoints: toQuad(inv, l)}); err != nil {
 			return err
@@ -290,7 +289,7 @@ func fill(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, inv ggpdf.Affine, a g
 
 // write gives an annotation the Contents and Author of a, and its Color
 // too if colour, and marks it changed now.
-func write(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, a ggpdf.Annotation, colour bool) error {
+func write(p calls, h references.FPDF_ANNOTATION, a ggpdf.Annotation, colour bool) error {
 	c := a.Color
 	if colour {
 		if _, err := p.FPDFAnnot_SetColor(&requests.FPDFAnnot_SetColor{Annotation: h, ColorType: enums.FPDFANNOT_COLORTYPE_Color, R: uint(c.R), G: uint(c.G), B: uint(c.B), A: uint(c.A)}); err != nil {
@@ -311,7 +310,7 @@ func write(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, a ggpdf.Annotation, 
 	return nil
 }
 
-func setString(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, key, value string) error {
+func setString(p calls, h references.FPDF_ANNOTATION, key, value string) error {
 	_, err := p.FPDFAnnot_SetStringValue(&requests.FPDFAnnot_SetStringValue{Annotation: h, Key: key, Value: value})
 	return err
 }
@@ -320,7 +319,7 @@ func (d *document) UpdateAnnotation(ctx context.Context, page int, a ggpdf.Annot
 	if err := d.checkPage(page); err != nil {
 		return err
 	}
-	return d.with(ctx, fmt.Sprintf("page %d", page+1), func(p gopdfium.Pdfium) error {
+	return d.with(ctx, fmt.Sprintf("page %d", page+1), func(p calls) error {
 		i, err := d.find(p, page, a.ID)
 		if err != nil {
 			return err
@@ -352,7 +351,7 @@ func (d *document) RemoveAnnotation(ctx context.Context, page int, id string) er
 	if err := d.checkPage(page); err != nil {
 		return err
 	}
-	return d.with(ctx, fmt.Sprintf("page %d", page+1), func(p gopdfium.Pdfium) error {
+	return d.with(ctx, fmt.Sprintf("page %d", page+1), func(p calls) error {
 		i, err := d.find(p, page, id)
 		if err != nil {
 			return err
@@ -387,7 +386,7 @@ func (d *document) RemoveAnnotation(ctx context.Context, page int, id string) er
 }
 
 // find is the index on a page of the annotation with the ID.
-func (d *document) find(p gopdfium.Pdfium, page int, id string) (int, error) {
+func (d *document) find(p calls, page int, id string) (int, error) {
 	count, err := p.FPDFPage_GetAnnotCount(&requests.FPDFPage_GetAnnotCount{Page: d.page(page)})
 	if err != nil {
 		return 0, err
@@ -418,7 +417,7 @@ func (d *document) find(p gopdfium.Pdfium, page int, id string) (int, error) {
 }
 
 func (d *document) Save(ctx context.Context, w io.Writer) error {
-	return d.with(ctx, "save", func(p gopdfium.Pdfium) error {
+	return d.with(ctx, "save", func(p calls) error {
 		// PDFium draws an appearance for an annotation without one as it
 		// draws its page, and the file keeps it: a reader that draws
 		// none of its own shows the annotation as it is shown here.
