@@ -164,6 +164,9 @@ type document struct {
 	pages  int
 	source io.Closer // the file Open opened
 	closed bool      // guarded by engine.mu
+	// changed are the pages whose annotations changed since the last
+	// save, guarded by engine.mu.
+	changed map[int]bool
 }
 
 func (d *document) NumPages() int { return d.pages }
