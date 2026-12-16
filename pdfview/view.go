@@ -57,8 +57,9 @@ type View struct {
 	id    uint64 // tells this View's pages apart in the image cache
 	strip *strip
 	zoom  *ggui.StateValue[float64]
-	// offset is how far Pages is scrolled, in logical pixels.
-	offset *ggui.StateValue[float64]
+	// offset is how far Pages is scrolled down, and across how far
+	// sideways, in logical pixels.
+	offset, across *ggui.StateValue[float64]
 	// window is the size of the window onto the column of Pages, in
 	// logical pixels, and zero until Pages is laid out.
 	window    *ggui.StateValue[ggui.Size]
@@ -83,6 +84,7 @@ func New(doc ggpdf.Document) *View {
 		strip:     newStrip(sizes, DefaultGap),
 		zoom:      ggui.State(1.0),
 		offset:    ggui.State(0.0),
+		across:    ggui.State(0.0),
 		window:    ggui.State(ggui.Size{}),
 		maxPixels: DefaultMaxPixels,
 	}
@@ -102,14 +104,16 @@ func (v *View) PageSize(page int) ggpdf.Size { return v.strip.sizes[page] }
 // keeps it within MinZoom and MaxZoom.
 func (v *View) Zoom() ggui.Source[float64] { return v.zoom }
 
-// SetZoom changes the zoom. Pages keeps the place at the top of its
-// window where it is.
-func (v *View) SetZoom(u ggui.UI, zoom float64) { v.SetZoomAt(u, zoom, 0) }
+// SetZoom changes the zoom. Pages keeps the place at the middle of the
+// top of its window where it is.
+func (v *View) SetZoom(u ggui.UI, zoom float64) {
+	v.SetZoomAt(u, zoom, ggui.Pt(u.Peek(v.window).W/2, 0))
+}
 
-// SetZoomAt changes the zoom and keeps the place y logical pixels below
-// the top of the window of Pages where it is, as a zoom under the
-// pointer does.
-func (v *View) SetZoomAt(u ggui.UI, zoom, y float64) {
+// SetZoomAt changes the zoom and keeps the place at a point of the window
+// of Pages, in logical pixels from its top left corner, where it is, as a
+// zoom under the pointer does.
+func (v *View) SetZoomAt(u ggui.UI, zoom float64, at ggui.Point) {
 	if math.IsNaN(zoom) {
 		return
 	}
@@ -118,9 +122,10 @@ func (v *View) SetZoomAt(u ggui.UI, zoom, y float64) {
 	if zoom == old {
 		return
 	}
-	held := v.strip.anchor(u.Peek(v.offset)+y, old)
+	held := v.strip.anchor(u.Peek(v.offset)+at.Y, old)
 	u.Set(v.zoom, zoom)
-	u.Set(v.offset, max(v.strip.resolve(held, zoom)-y, 0))
+	u.Set(v.offset, max(v.strip.resolve(held, zoom)-at.Y, 0))
+	u.Set(v.across, v.strip.across(u.Peek(v.across), at.X, u.Peek(v.window).W, old, zoom))
 }
 
 // ZoomBy multiplies the zoom by factor.

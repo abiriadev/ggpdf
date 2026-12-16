@@ -75,7 +75,8 @@ view.Page(3)              // one page, for a preview or a thumbnail
 
 view.Zoom()               // ggui.Source[float64], logical pixels per point
 view.Current()            // ggui.Source[int], the page at the top
-view.SetZoom(u, 1.5)      // keeps the place at the top of the window
+view.SetZoom(u, 1.5)      // keeps the place at the middle of the top
+view.SetZoomAt(u, 2, at)  // keeps the place at a point of the window
 view.ZoomToWidth(u)
 view.GoTo(u, link.Target) // a page, or a point on one
 ```

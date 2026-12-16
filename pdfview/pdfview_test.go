@@ -307,7 +307,7 @@ func TestZoomKeepsThePlace(t *testing.T) {
 	p.Do(func(u ggui.UI) { v.GoToPage(u, 20) })
 	settle(t, p, doc)
 	held := rectOf(t, p, "Page 21")
-	p.Do(func(u ggui.UI) { v.SetZoomAt(u, 0.5, at) })
+	p.Do(func(u ggui.UI) { v.SetZoomAt(u, 0.5, ggui.Pt(200, at)) })
 	settle(t, p, doc)
 	if now := rectOf(t, p, "Page 21"); !near(share(held), share(now)) {
 		t.Errorf("the place under the pointer was %v down page 21 and is now %v", share(held), share(now))
@@ -410,5 +410,46 @@ func TestZoomToFit(t *testing.T) {
 	settle(t, p, doc)
 	if r := rectOf(t, p, "Page 3"); r.Size != ggui.Sz(200, 300) || !near(r.Origin.Y, 12) {
 		t.Errorf("the page fit whole is at %v", r)
+	}
+}
+
+func TestZoomKeepsThePlaceSideways(t *testing.T) {
+	doc := newFake(3, ggpdf.Size{W: 200, H: 300})
+	v := New(doc)
+	// Below a toolbar, so that the window of Pages does not start at the
+	// window's corner.
+	const toolbar = 50.0
+	p := ggui.NewProbe(widget.Column(
+		widget.Box(widget.EmptyBox()).Height(toolbar),
+		widget.Expanded(v.Pages()),
+	), ggui.Sz(400, 650))
+	defer p.Close()
+	settle(t, p, doc)
+
+	// A place on the first page, under the pointer, in the window, and how
+	// far across the page it is and how far down.
+	pointer := ggui.Pt(250, 100+toolbar)
+	share := func() ggui.Point {
+		r := rectOf(t, p, "Page 1")
+		return ggui.Pt((pointer.X-r.Origin.X)/r.Size.W, (pointer.Y-r.Origin.Y)/r.Size.H)
+	}
+	held := share()
+	check := func(what string) {
+		t.Helper()
+		if now := share(); !near(now.X, held.X) || !near(now.Y, held.Y) {
+			t.Errorf("%s: the place under the pointer was %v of the way across and down the page and is now %v", what, held, now)
+		}
+	}
+
+	// Past the width of the window, so that the column scrolls sideways.
+	p.Do(func(u ggui.UI) { v.SetZoomAt(u, 4, pointer.Sub(ggui.Pt(0, toolbar))) })
+	settle(t, p, doc)
+	check("zoomed to 4")
+
+	// Back to a zoom the window is wider than: the page is in its middle.
+	p.Do(func(u ggui.UI) { v.SetZoom(u, 1) })
+	settle(t, p, doc)
+	if r := rectOf(t, p, "Page 1"); !near(r.Origin.X, 100) {
+		t.Errorf("at zoom 1 the page is at %v, want it in the middle of the window", r.Origin)
 	}
 }

@@ -77,7 +77,7 @@ func (v *View) Pages() ggui.Widget {
 	}
 	column := widget.Box(widget.Column(rows...).Gap(v.strip.gap).Align(widget.AlignCenter)).Pad(v.strip.gap)
 	centered := ggui.Custom(func(m *ggui.Mount) *centered { return &centered{child: m.Slot(column)} })
-	body := widget.Scroll(widget.Scroll(centered).Horizontal()).BindOffset(v.offset)
+	body := widget.Scroll(widget.Scroll(centered).Horizontal().BindOffset(v.across)).BindOffset(v.offset)
 	return ggui.Custom(func(m *ggui.Mount) *zoomer {
 		z := &zoomer{view: v, port: m.Port(), child: m.Slot(widget.Measured(body, v.window))}
 		m.Handle(ggui.Handlers{Scroll: z.scroll})
@@ -137,7 +137,7 @@ func (z *zoomer) scroll(ev ggui.ScrollEvent) bool {
 	if ev.Pixels {
 		factor = math.Pow(zoomPerPixel, ev.Scroll.Y)
 	}
-	y := ev.Pos.Y
-	z.port.Post(func(u ggui.UI) { z.view.SetZoomAt(u, u.Peek(z.view.zoom)*factor, y) })
+	at := ev.Pos
+	z.port.Post(func(u ggui.UI) { z.view.SetZoomAt(u, u.Peek(z.view.zoom)*factor, at) })
 	return true
 }

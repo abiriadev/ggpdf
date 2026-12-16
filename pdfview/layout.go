@@ -59,6 +59,24 @@ func (s *strip) span(y, extent, zoom float64) (first, end int) {
 	return first, end
 }
 
+// width is how wide the column is at zoom: the widest page and the gap
+// on either side of it.
+func (s *strip) width(zoom float64) float64 { return s.widest*zoom + 2*s.gap }
+
+// across is how far the column is scrolled sideways in a window window
+// wide, offset before, after a zoom from old to zoom that keeps the place
+// x into the window where it is. The pages are in the middle of the
+// column, and the column in the middle of a window wider than it, so a
+// place on a page keeps its distance from the middle, times the zoom.
+func (s *strip) across(offset, x, window, old, zoom float64) float64 {
+	if window <= 0 || old <= 0 {
+		return 0
+	}
+	before, after := max(s.width(old), window), max(s.width(zoom), window)
+	mid := (offset + x - before/2) * zoom / old
+	return min(max(mid+after/2-x, 0), after-window)
+}
+
 // place is where a point of a page sits in the column at zoom.
 func (s *strip) place(page int, at ggpdf.Point, zoom float64) float64 {
 	return s.top(page, zoom) + at.Y*zoom
