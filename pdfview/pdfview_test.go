@@ -400,7 +400,13 @@ func TestZoomToFit(t *testing.T) {
 	if got := p.Read(v.Zoom()); got != 1 {
 		t.Fatalf("zoom before a layout = %v", got)
 	}
+	if got := p.Read(v.Window()); got != (ggui.Size{}) {
+		t.Fatalf("window before a layout = %v", got)
+	}
 	settle(t, p, doc)
+	if got := p.Read(v.Window()); got != ggui.Sz(824, 324) {
+		t.Fatalf("window = %v, want the probe's 824 by 324", got)
+	}
 	p.Do(v.ZoomToWidth)
 	settle(t, p, doc)
 	// At a zoom of 2 the widest page, the second, is the 800 there is room for.

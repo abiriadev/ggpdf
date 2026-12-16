@@ -148,6 +148,11 @@ func (v *View) FitPage(page int, size ggui.Size) float64 {
 	return min(max(zoom, MinZoom), MaxZoom)
 }
 
+// Window is the size of the window onto the column of Pages, in logical
+// pixels, and zero until Pages is laid out: what a zoom to fit, which
+// does nothing before then, waits for.
+func (v *View) Window() ggui.Source[ggui.Size] { return v.window }
+
 // ZoomToWidth zooms so that the widest page fills the width of the
 // window of Pages. It does nothing before Pages is laid out.
 func (v *View) ZoomToWidth(u ggui.UI) {
