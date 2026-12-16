@@ -315,11 +315,15 @@ func (d *document) Text(ctx context.Context, page int) (*ggpdf.Text, error) {
 			return err
 		}
 		text.Chars = make([]ggpdf.Char, 0, len(out.Chars))
-		for _, ch := range out.Chars {
+		for i, ch := range out.Chars {
 			c := ggpdf.Char{S: ch.Text}
 			// A space or a break the engine made up has no extent.
 			if pos := ch.PointPosition; pos.Left != pos.Right && pos.Top != pos.Bottom {
 				c.Box = m.ApplyRect(pos.Left, pos.Top, pos.Right, pos.Bottom)
+			}
+			// It makes up a break as "\r" then "\n"; the text has "\n" alone.
+			if c.S == "\r" && c.Box.Empty() && i+1 < len(out.Chars) && out.Chars[i+1].Text == "\n" {
+				continue
 			}
 			text.Chars = append(text.Chars, c)
 		}

@@ -26,7 +26,8 @@ func Fixture(name string) string {
 // coordinates.pdf has two pages. The first is turned a quarter and
 // cropped away from the origin, 400 by 300 points as shown, and its only
 // ink is the phrase "Find me", which a link covers. The link leads to a
-// red marker on the second page.
+// red marker on the second page. lines.pdf has one page of two lines,
+// "First line" and "Second line".
 func Run(t *testing.T, open func(path string) (ggpdf.Document, error)) {
 	must := func(t *testing.T, name string) ggpdf.Document {
 		t.Helper()
@@ -65,6 +66,21 @@ func Run(t *testing.T, open func(path string) (ggpdf.Document, error)) {
 		}
 		if _, err := doc.Render(ctx, 0, 0); err == nil {
 			t.Error("a scale of zero renders")
+		}
+	})
+
+	t.Run("lines", func(t *testing.T) {
+		doc := must(t, "lines.pdf")
+		text, err := doc.Text(ctx, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A line ends in "\n" alone, which a selection copies as it is.
+		if got := strings.TrimSpace(text.String()); got != "First line\nSecond line" {
+			t.Errorf("text %q, want the two lines with a newline between", got)
+		}
+		if got := text.Find("line second"); len(got) != 1 {
+			t.Errorf("a phrase across the end of a line is found %d times, want once", len(got))
 		}
 	})
 
