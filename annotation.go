@@ -45,7 +45,9 @@ type Annotation struct {
 	// Lines are the areas of text an annotation that marks text covers,
 	// one for each line, in the order they read.
 	Lines []Rect
-	// Color is its colour. Alpha is how opaque it is drawn.
+	// Color is its colour. Alpha is how opaque it is drawn. A backend may
+	// draw a Note in a colour of its own: PDFium draws every note yellow,
+	// and once one is drawn, reads that as its colour.
 	Color color.NRGBA
 	// Contents is its text: a note's, or a comment made on what an
 	// annotation marks.
@@ -70,12 +72,15 @@ type Annotator interface {
 	// annotation as added is returned.
 	AddAnnotation(ctx context.Context, page int, a Annotation) (Annotation, error)
 	// UpdateAnnotation gives the annotation of a page with a.ID the
-	// Color, Contents and Author of a. Its kind and where it is stay.
+	// Color, Contents and Author of a. Its kind and where it is stay. An
+	// annotation of a kind ggpdf does not tell apart keeps its colour.
 	UpdateAnnotation(ctx context.Context, page int, a Annotation) error
 	// RemoveAnnotation removes the annotation of a page with the ID.
 	RemoveAnnotation(ctx context.Context, page int, id string) error
 	// Save writes the document as it is now, changes and all, to w. It
-	// appends the changes to the file as it was opened, which leaves what
-	// was there before, a signature among it, as it was.
+	// appends the changes to the file as it was opened, which leaves the
+	// bytes that were there before, those a signature signs among them,
+	// as they were. A signature that allows no changes is still broken by
+	// them.
 	Save(ctx context.Context, w io.Writer) error
 }

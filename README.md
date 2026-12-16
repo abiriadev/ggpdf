@@ -117,8 +117,9 @@ phrase is found across the end of a line.
 
 A PDFium document is also a `ggpdf.Annotator`. It reads the highlights,
 underlines, strike-outs and notes of a page, adds and changes them, and
-saves the document with them, appended to the file as it was so that a
-signature stays valid. Other readers show them as they are shown here.
+saves the document with them, appended to the file as it was, which leaves the
+bytes a signature signs as they were. Other readers show them as they are
+shown here, but for the colour of a note: PDFium draws every note yellow.
 
 ```go
 an := doc.(ggpdf.Annotator)
