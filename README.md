@@ -113,6 +113,26 @@ for _, match := range text.Find("fundamental theorem") {
 `Find` ignores case and treats any run of white space as one space, so a
 phrase is found across the end of a line.
 
+## Annotations
+
+A PDFium document is also a `ggpdf.Annotator`. It reads the highlights,
+underlines, strike-outs and notes of a page, adds and changes them, and
+saves the document with them, appended to the file as it was so that a
+signature stays valid. Other readers show them as they are shown here.
+
+```go
+an := doc.(ggpdf.Annotator)
+mark, err := an.AddAnnotation(ctx, page, ggpdf.Annotation{
+	Kind:     ggpdf.Highlight,
+	Lines:    text.Areas(match),
+	Color:    color.NRGBA{255, 230, 0, 255},
+	Contents: "a comment on it",
+})
+err = an.Save(ctx, file)
+```
+
+Changes stay with the open document until `Save`. Folio reads only.
+
 ## What is not here yet
 
 - Drawing a page in tiles. A page is one image of at most
@@ -120,7 +140,7 @@ phrase is found across the end of a line.
   stretched.
 - Selecting text with the pointer. `Text.CharAt` and `Text.Areas` are the
   parts it is made of.
-- Annotations, forms and saving.
+- Forms, and annotations other than marks on text and notes.
 - Pinch to zoom.
 
 ## Tests
