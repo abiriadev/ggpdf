@@ -149,6 +149,50 @@ func (t *Text) CharAt(p Point) int {
 	return -1
 }
 
+// CaretAt is the place between characters nearest p, as a selection
+// dragged to p ends there: an index into Chars from 0, before the first,
+// to len(Chars), after the last. The character nearest p is the one on the
+// line nearest p, then the nearest along that line, so a point in the
+// margin or between two lines still lands in the text; the caret goes
+// after it when p is past its middle. A page with no character that has a
+// Box has its caret at 0. It reads lines across the page; on a page turned
+// on its side it still finds the nearest character, less well.
+func (t *Text) CaretAt(p Point) int {
+	best, bestY, bestX := -1, 0.0, 0.0
+	for i, c := range t.Chars {
+		if c.Box.Empty() {
+			continue
+		}
+		dy, dx := outside(p.Y, c.Box.Min.Y, c.Box.Max.Y), outside(p.X, c.Box.Min.X, c.Box.Max.X)
+		if best < 0 || dy < bestY || dy == bestY && dx < bestX {
+			best, bestY, bestX = i, dy, dx
+		}
+	}
+	if best < 0 {
+		return 0
+	}
+	if box := t.Chars[best].Box; p.X >= (box.Min.X+box.Max.X)/2 {
+		return best + 1
+	}
+	return best
+}
+
+// outside is how far v is outside the span from lo to hi, and 0 inside it.
+func outside(v, lo, hi float64) float64 {
+	return max(lo-v, v-hi, 0)
+}
+
+// Slice is the text of a run of characters, a Match or a selection.
+func (t *Text) Slice(m Match) string {
+	first := min(max(m.First, 0), len(t.Chars))
+	end := min(max(m.End, first), len(t.Chars))
+	var b strings.Builder
+	for _, c := range t.Chars[first:end] {
+		b.WriteString(c.S)
+	}
+	return b.String()
+}
+
 // LinkAt is the link of links whose Area holds p. A later link lies over
 // an earlier one, as the page draws them.
 func LinkAt(links []Link, p Point) (Link, bool) {

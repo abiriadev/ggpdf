@@ -108,3 +108,49 @@ func TestAffine(t *testing.T) {
 		t.Errorf("Apply with a flip = %v", got)
 	}
 }
+
+func TestCaretAt(t *testing.T) {
+	// "ab cd" on a line at y 0, "ef" at y 20; a made-up space has no Box.
+	text := &Text{Chars: append(line("ab cd\n", 0, 0), line("ef", 0, 20)...)}
+	for _, tt := range []struct {
+		name string
+		at   Point
+		want int
+	}{
+		{"left half of a", Point{2, 6}, 0},
+		{"right half of a", Point{8, 6}, 1},
+		{"left half of c", Point{31, 6}, 3},
+		{"past the end of the line", Point{90, 6}, 5},
+		{"left of the line", Point{-20, 6}, 0},
+		{"above the text", Point{12, -40}, 1},
+		{"between the lines, nearer the first", Point{15, 14}, 2},
+		{"between the lines, nearer the second", Point{12, 19}, 7},
+		{"below the text", Point{100, 200}, 8},
+	} {
+		if got := text.CaretAt(tt.at); got != tt.want {
+			t.Errorf("%s: CaretAt(%v) = %d, want %d", tt.name, tt.at, got, tt.want)
+		}
+	}
+	if got := (&Text{Chars: []Char{{S: " "}}}).CaretAt(Point{5, 5}); got != 0 {
+		t.Errorf("a page without boxes has its caret at %d", got)
+	}
+}
+
+func TestSlice(t *testing.T) {
+	text := &Text{Chars: line("hello world", 0, 0)}
+	for _, tt := range []struct {
+		m    Match
+		want string
+	}{
+		{Match{0, 5}, "hello"},
+		{Match{6, 11}, "world"},
+		{Match{3, 3}, ""},
+		{Match{-2, 2}, "he"},
+		{Match{9, 40}, "ld"},
+		{Match{40, 50}, ""},
+	} {
+		if got := text.Slice(tt.m); got != tt.want {
+			t.Errorf("Slice(%v) = %q, want %q", tt.m, got, tt.want)
+		}
+	}
+}
