@@ -1,6 +1,7 @@
 // Package ggpdf reads PDF documents for a ggui application: pages as
 // images, the text on them with where each character sits, links and the
-// outline.
+// outline. A backend that can change a document also adds, changes and
+// saves its annotations: see Annotator.
 //
 // It holds no engine of its own. A Document comes from a backend, such as
 // the pdfium and folio packages beside this one, and everything above it,
