@@ -1,6 +1,7 @@
 package ggpdf
 
 import (
+	"math"
 	"reflect"
 	"testing"
 )
@@ -106,6 +107,14 @@ func TestAffine(t *testing.T) {
 	m = AffineFrom(Point{-5, 100}, Point{95, 100}, Point{-5, 0}, 100)
 	if got := m.Apply(Point{10, 10}); got != (Point{5, 90}) {
 		t.Errorf("Apply with a flip = %v", got)
+	}
+	// Invert undoes either map, a turn with an offset among them.
+	for _, m := range []Affine{m, AffineFrom(Point{400, 7}, Point{400, 1031}, Point{-624, 7}, 1024)} {
+		for _, p := range []Point{{0, 0}, {30, 70}, {-12.5, 300}} {
+			if got := m.Invert().Apply(m.Apply(p)); math.Abs(got.X-p.X) > 1e-9 || math.Abs(got.Y-p.Y) > 1e-9 {
+				t.Errorf("Invert of %v takes %v back to %v", m, p, got)
+			}
+		}
 	}
 }
 

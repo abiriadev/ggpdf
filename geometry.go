@@ -80,3 +80,11 @@ func AffineFrom(o, x, y Point, n float64) Affine {
 		E: o.X, F: o.Y,
 	}
 }
+
+// Invert is the map that undoes m. m must not flatten the plane, as the
+// map of a page never does.
+func (m Affine) Invert() Affine {
+	det := m.A*m.D - m.B*m.C
+	a, b, c, d := m.D/det, -m.B/det, -m.C/det, m.A/det
+	return Affine{A: a, B: b, C: c, D: d, E: -(a*m.E + c*m.F), F: -(b*m.E + d*m.F)}
+}
