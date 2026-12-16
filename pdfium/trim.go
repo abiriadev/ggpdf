@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/gen2brain/folio/syntax"
 )
@@ -19,9 +20,11 @@ import (
 // among them, and not only the ones that changed; trim keeps only the
 // objects that are new or that changed, and writes the update again with
 // them alone. It returns saved itself when it cannot be sure of doing
-// that right: for an encrypted file, or one it cannot read.
+// that right: for an encrypted file, one it cannot read, or one with an
+// object of a generation other than 0, since PDFium writes such an object
+// anew as one of generation 0, which trim would not tell from it.
 func trim(original, saved []byte) []byte {
-	if !bytes.HasPrefix(saved, original) {
+	if !bytes.HasPrefix(saved, original) || reused.Match(original) {
 		return saved
 	}
 	before, err := syntax.Load(slices.Clone(original), "")
@@ -74,6 +77,10 @@ func trim(original, saved []byte) []byte {
 		out.WriteString("\nendobj\n")
 	}
 
+	if len(offsets) == 0 {
+		// Nothing changed.
+		return original
+	}
 	tail := syntax.Dict{"Size": size, "Prev": prev}
 	for _, key := range []syntax.Name{"Root", "Info", "ID"} {
 		if v, ok := trailer[key]; ok {
@@ -89,6 +96,10 @@ func trim(original, saved []byte) []byte {
 }
 
 var objHeader = regexp.MustCompile(`(?m)^(\d+) (\d+) obj\b`)
+
+// reused finds an object of a generation other than 0. One found where
+// there is none, in a stream, only leaves an update as PDFium wrote it.
+var reused = regexp.MustCompile(`\b\d+ 0*[1-9]\d* obj\b`)
 
 // entry is where an object of an update starts, and its generation.
 type entry struct {
@@ -224,7 +235,17 @@ func encode(w *bytes.Buffer, o syntax.Object) error {
 	case syntax.Integer:
 		w.WriteString(strconv.FormatInt(int64(o), 10))
 	case syntax.Real:
-		w.WriteString(strconv.FormatFloat(float64(o), 'f', -1, 64))
+		v := float64(o)
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return fmt.Errorf("ggpdf/pdfium: no number in PDF for %v", v)
+		}
+		s := strconv.FormatFloat(v, 'f', -1, 64)
+		if !strings.Contains(s, ".") {
+			// Without a point it would read as a whole number, too large
+			// for one.
+			s += ".0"
+		}
+		w.WriteString(s)
 	case syntax.Name:
 		writeName(w, o)
 	case syntax.String:

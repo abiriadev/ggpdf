@@ -5,9 +5,13 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/abiriadev/ggpdf"
+	"github.com/gen2brain/folio/syntax"
 )
 
 // object is an object of a file made by build.
@@ -55,6 +59,46 @@ func open(t *testing.T, file []byte) *document {
 	return doc.(*document)
 }
 
+func TestAFileWithAnObjectUsedAgainIsSavedWhole(t *testing.T) {
+	// PDFium writes object 3 again as 3 0, and the reference to it as
+	// 3 0 R: left out as unchanged, it would leave 3 0 R naming nothing.
+	original := build([]object{
+		{1, 0, "<</Type/Catalog/Pages 2 0 R>>"},
+		{2, 0, "<</Type/Pages/Kids[3 2 R]/Count 1>>"},
+		// The page keeps its annotations apart, so is the same with another.
+		{3, 2, "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Annots 4 0 R>>"},
+		{4, 0, "[]"},
+	})
+	doc := open(t, original)
+	ctx := context.Background()
+	if _, err := doc.AddAnnotation(ctx, 0, ggpdf.Annotation{Kind: ggpdf.Note, Area: ggpdf.R(10, 10, 0, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	var saved bytes.Buffer
+	if err := doc.Save(ctx, &saved); err != nil {
+		t.Fatal(err)
+	}
+	update := saved.Bytes()[len(original):]
+	if !bytes.Contains(update, []byte("2 0 obj")) || !bytes.Contains(update, []byte("3 0 obj")) {
+		t.Errorf("the update leaves out the objects PDFium numbered anew:\n%s", update)
+	}
+}
+
+func TestASaveWithNoChangesLeavesTheFileAsItWas(t *testing.T) {
+	original := build([]object{
+		{1, 0, "<</Type/Catalog/Pages 2 0 R>>"},
+		{2, 0, "<</Type/Pages/Kids[3 0 R]/Count 1>>"},
+		{3, 0, "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>"},
+	})
+	var saved bytes.Buffer
+	if err := open(t, original).Save(context.Background(), &saved); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(saved.Bytes(), original) {
+		t.Errorf("saved with no changes, the file gained\n%s", saved.Bytes()[min(len(original), saved.Len()):])
+	}
+}
+
 func TestAStampKeepsItsLookWhenItsCommentChanges(t *testing.T) {
 	look := "0 0 1 rg 0 0 100 50 re f"
 	doc := open(t, build([]object{
@@ -91,5 +135,19 @@ func TestAStampKeepsItsLookWhenItsCommentChanges(t *testing.T) {
 	}
 	if got, _ := doc.Annotations(ctx, 0); len(got) != 1 || got[0].Contents != "seen" {
 		t.Errorf("after the change the annotations are %v", got)
+	}
+}
+
+func TestEncodeWritesANumberAsPDFReadsIt(t *testing.T) {
+	for v, want := range map[float64]string{1e21: "1000000000000000000000.0", 0.5: "0.5", -2: "-2.0"} {
+		var b bytes.Buffer
+		if err := encode(&b, syntax.Real(v)); err != nil || b.String() != want {
+			t.Errorf("%v is written %q, %v, want %q", v, b.String(), err, want)
+		}
+	}
+	for _, v := range []float64{math.NaN(), math.Inf(1)} {
+		if err := encode(&bytes.Buffer{}, syntax.Real(v)); err == nil {
+			t.Errorf("%v is written, though PDF has no such number", v)
+		}
 	}
 }
