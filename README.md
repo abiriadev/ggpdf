@@ -1,12 +1,14 @@
-# ggpdf
+<div align="center">
 
-PDF documents for [ggui](https://github.com/ironpark/ggui): open one, draw
-its pages, read its text, links and outline, and show it in a window. No
-cgo, no WebView and no library to install.
+# GGPDF
 
-It is the layer a PDF reader is built on, not a reader. It gives an
-application the document and the widgets that show it; the toolbar, the
-sidebar and what a click does are the application's.
+PDF documents for [GGUI](https://github.com/ironpark/ggui).
+
+</div>
+
+Render pages, extract text, links and outlines, and display. No cgo, no WebView and no library to install.
+
+## Quickstart
 
 ```go
 doc, err := folio.Open("book.pdf")
@@ -22,7 +24,7 @@ ggui.NewApp(ggui.AppConfig{Title: "book.pdf", Width: 900, Height: 1000},
 
 ## Packages
 
-| Package | What it holds |
+| Package | Description |
 | --- | --- |
 | `ggpdf` | `Document`, the interface every backend implements, page-space geometry, and text search. It imports neither ggui nor an engine. |
 | `ggpdf/pdfium` | A backend on PDFium, compiled to WebAssembly and run by wazero. |
@@ -54,7 +56,7 @@ with a PDF's own coordinates.
 | Drawing | The reference: what Chromium shows | Faster on most pages; some CMYK images come out in wrong colors |
 | Text of a whole document | Slower, and memory grows on image-heavy files | About three times faster |
 | Concurrency | One call at a time for the whole engine | Pages are drawn side by side |
-| Changing a document | Possible in the engine; not exposed here yet | No |
+| Changing a document | Read, edit, and save annotations | No |
 
 A reader can use both: Folio for the first pages and for the search index
 while PDFium starts, then PDFium for what is on screen.
@@ -134,27 +136,17 @@ err = an.Save(ctx, file)
 
 Changes stay with the open document until `Save`. Folio reads only.
 
-## What is not here yet
-
-- Drawing a page in tiles. A page is one image of at most
-  `DefaultMaxPixels` pixels, so a deep zoom is drawn at that size and
-  stretched.
-- Selecting text with the pointer. `Text.CharAt` and `Text.Areas` are the
-  parts it is made of.
-- Forms, and annotations other than marks on text and notes.
-- Pinch to zoom.
-
 ## Tests
 
 ```sh
 go test ./...
 ```
 
-The first run of the PDFium tests compiles the engine, which takes a few
-seconds; later runs reuse it from the system's temporary directory.
+Note that the first run of the PDFium tests compiles the engine, which takes a few
+seconds.
 
 ## License
 
-MIT. The engines it runs keep their own licenses: PDFium (BSD 3-Clause
-and Apache 2.0) through go-pdfium (MIT) on wazero (Apache 2.0), and Folio
-(Apache 2.0). ggui is Apache 2.0.
+[MIT](./LICENSE)
+
+Special thanks to [PDFium](https://pdfium.googlesource.com/pdfium/), [go-pdfium](https://github.com/klippa-app/go-pdfium), [wazero](https://github.com/wazero/wazero), [Folio](https://github.com/gen2brain/folio), and [GGUI](https://github.com/ironpark/ggui).
