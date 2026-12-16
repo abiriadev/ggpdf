@@ -148,7 +148,7 @@ func (e *Engine) open(r io.ReadSeeker, size int64) (*document, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ggpdf/pdfium: %w", err)
 	}
-	d := &document{engine: e, handle: opened.Document}
+	d := &document{engine: e, handle: opened.Document, reader: r, size: size}
 	count, err := e.instance.FPDF_GetPageCount(&requests.FPDF_GetPageCount{Document: d.handle})
 	if err != nil {
 		e.instance.FPDF_CloseDocument(&requests.FPDF_CloseDocument{Document: d.handle})
@@ -163,7 +163,11 @@ type document struct {
 	handle references.FPDF_DOCUMENT
 	pages  int
 	source io.Closer // the file Open opened
-	closed bool      // guarded by engine.mu
+	// reader reads the file as it was opened, of size bytes, under
+	// engine.mu: what PDFium reads, and what Save appends to.
+	reader io.ReadSeeker
+	size   int64
+	closed bool // guarded by engine.mu
 	// changed are the pages whose annotations changed since the last
 	// save, guarded by engine.mu.
 	changed map[int]bool

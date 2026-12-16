@@ -1,6 +1,7 @@
 package pdfium
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -401,8 +402,19 @@ func (d *document) Save(ctx context.Context, w io.Writer) error {
 			}
 			out.Cleanup()
 		}
+		var saved bytes.Buffer
+		if _, err := p.FPDF_SaveAsCopy(&requests.FPDF_SaveAsCopy{Flags: requests.SaveFlagIncremental, Document: d.handle, FileWriter: &saved}); err != nil {
+			return err
+		}
 		clear(d.changed)
-		_, err := p.FPDF_SaveAsCopy(&requests.FPDF_SaveAsCopy{Flags: requests.SaveFlagIncremental, Document: d.handle, FileWriter: w})
+		original := make([]byte, d.size)
+		if _, err := d.reader.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		if _, err := io.ReadFull(d.reader, original); err != nil {
+			return err
+		}
+		_, err := w.Write(trim(original, saved.Bytes()))
 		return err
 	})
 }

@@ -174,6 +174,19 @@ func TestAHighlightIsAddedChangedSavedAndRemoved(t *testing.T) {
 	if err := an.RemoveAnnotation(ctx, 0, added.ID); err == nil {
 		t.Fatal("removed an annotation twice")
 	}
+	// Saved again, the file has it no more.
+	saved.Reset()
+	if err := an.Save(ctx, &saved); err != nil {
+		t.Fatal(err)
+	}
+	emptied, err := e.OpenReader(bytes.NewReader(saved.Bytes()), int64(saved.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer emptied.Close()
+	if got, err := emptied.(ggpdf.Annotator).Annotations(ctx, 0); err != nil || len(got) != 0 {
+		t.Fatalf("saved after the removal, the file has %v, %v", got, err)
+	}
 }
 
 func TestAnnotationsKeepTheirPlaceOnATurnedPage(t *testing.T) {
@@ -243,5 +256,40 @@ func TestASavedAnnotationCarriesItsAppearance(t *testing.T) {
 		if bytes.Contains(saved.Bytes(), []byte(key)) {
 			t.Errorf("the saved highlight has an empty %s", key)
 		}
+	}
+}
+
+func TestASaveAppendsOnlyWhatChanged(t *testing.T) {
+	ctx := context.Background()
+	doc, an := annotator(t, engine(t), "lines.pdf")
+	// Drawn, the page's content and font are parsed, which PDFium would
+	// write again with the change.
+	if _, err := doc.Render(ctx, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := an.AddAnnotation(ctx, 0, ggpdf.Annotation{Kind: ggpdf.Underline, Lines: linesOf(t, doc, 0, "Second line"), Color: color.NRGBA{255, 0, 0, 255}}); err != nil {
+		t.Fatal(err)
+	}
+	var saved bytes.Buffer
+	if err := an.Save(ctx, &saved); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(conformance.Fixture("lines.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	update := saved.Bytes()[len(original):]
+	for _, kept := range []string{"/Subtype /Underline", "/Annots"} {
+		if !bytes.Contains(update, []byte(kept)) {
+			t.Errorf("the update has no %s", kept)
+		}
+	}
+	for _, left := range []string{"/BaseFont", "/Type /Pages"} {
+		if bytes.Contains(update, []byte(left)) {
+			t.Errorf("the update writes again %s, which did not change", left)
+		}
+	}
+	if bytes.Count(update, []byte(" obj\n")) > 3 {
+		t.Errorf("the update has %d objects, want the page, the underline and its appearance", bytes.Count(update, []byte(" obj\n")))
 	}
 }
