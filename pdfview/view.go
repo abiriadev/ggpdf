@@ -230,6 +230,40 @@ func (v *View) GoTo(u ggui.UI, t ggpdf.Target) {
 // GoToPage scrolls Pages to the top of page.
 func (v *View) GoToPage(u ggui.UI, page int) { v.GoTo(u, ggpdf.Target{Page: page}) }
 
+// Reveal scrolls Pages to show area of page, a match of a search say: not
+// at all when the window shows it already with the gap between pages to
+// spare, and otherwise so that it is in the middle of the window, on each
+// axis apart. Before Pages is first laid out it goes to the area's top, as
+// GoTo does. It does nothing for a page the document does not have.
+func (v *View) Reveal(u ggui.UI, page int, area ggpdf.Rect) {
+	if page < 0 || page >= v.NumPages() {
+		return
+	}
+	zoom, window := u.Peek(v.zoom), u.Peek(v.window)
+	if window.W <= 0 || window.H <= 0 {
+		v.GoTo(u, ggpdf.Target{Page: page, At: area.Min, HasAt: true})
+		return
+	}
+	top := v.strip.place(page, area.Min, zoom)
+	bottom := v.strip.place(page, area.Max, zoom)
+	u.Set(v.offset, v.into(u.Peek(v.offset), top, bottom, window.H, v.strip.height(zoom)))
+	// The pages are in the middle of a column at least as wide as the window.
+	column := max(v.strip.width(zoom), window.W)
+	left := (column - v.strip.sizes[page].W*zoom) / 2
+	u.Set(v.across, v.into(u.Peek(v.across), left+area.Min.X*zoom, left+area.Max.X*zoom, window.W, column))
+}
+
+// into is where a window extent long onto a column total long, now at
+// offset, shows the span from lo to hi: where it is, when that shows the
+// span with the gap to spare, and otherwise with the span in its middle,
+// as far as the column goes.
+func (v *View) into(offset, lo, hi, extent, total float64) float64 {
+	if lo-v.strip.gap >= offset && hi+v.strip.gap <= offset+extent {
+		return offset
+	}
+	return min(max((lo+hi)/2-extent/2, 0), max(total-extent, 0))
+}
+
 // source names one drawing of a page for the image cache: the View, the
 // page and the pixels to the point.
 func (v *View) source(page int, scale float64) string {

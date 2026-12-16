@@ -471,3 +471,42 @@ func TestZoomKeepsThePlaceSideways(t *testing.T) {
 		t.Errorf("at zoom 1 the page is at %v, want it in the middle of the window", r.Origin)
 	}
 }
+
+func TestReveal(t *testing.T) {
+	doc := newFake(50, ggpdf.Size{W: 200, H: 300})
+	v := New(doc)
+	p := ggui.NewProbe(v.Pages(), ggui.Sz(400, 600))
+	defer p.Close()
+	settle(t, p, doc)
+
+	// Far down the document: the area comes to the middle of the window.
+	area := ggpdf.R(50, 100, 100, 112)
+	p.Do(func(u ggui.UI) { v.Reveal(u, 9, area) })
+	settle(t, p, doc)
+	r := rectOf(t, p, "Page 10")
+	if mid := r.Origin.Y + 106; !near(mid, 300) {
+		t.Fatalf("the area revealed is %v down the window, want 300 in its middle", mid)
+	}
+
+	// Already in the window: nothing moves.
+	p.Do(func(u ggui.UI) { v.Reveal(u, 9, ggpdf.R(50, 150, 100, 162)) })
+	settle(t, p, doc)
+	if now := rectOf(t, p, "Page 10"); now != r {
+		t.Errorf("revealing what the window shows moved the page from %v to %v", r, now)
+	}
+
+	// Zoomed past the window's width: sideways as well.
+	p.Do(func(u ggui.UI) { v.SetZoom(u, 4); v.Reveal(u, 0, ggpdf.R(90, 140, 110, 152)) })
+	settle(t, p, doc)
+	r = rectOf(t, p, "Page 1")
+	if x, y := r.Origin.X+100*4, r.Origin.Y+146*4; !near(x, 200) || !near(y, 300) {
+		t.Errorf("the area revealed at zoom 4 is at %v, %v in the window, want its middle", x, y)
+	}
+
+	// Near the end, the column ends before the area reaches the middle.
+	p.Do(func(u ggui.UI) { v.SetZoom(u, 1); v.Reveal(u, 49, ggpdf.R(0, 280, 10, 290)) })
+	settle(t, p, doc)
+	if r := rectOf(t, p, "Page 50"); !near(r.Origin.Y+r.Size.H+12, 600) {
+		t.Errorf("the last page revealed ends at %v, want the column's end at the window's", r.Origin.Y+r.Size.H)
+	}
+}
