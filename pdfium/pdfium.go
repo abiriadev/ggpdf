@@ -1,6 +1,7 @@
 // Package pdfium opens PDF documents with PDFium, the engine of Chromium's
 // PDF viewer, compiled to WebAssembly and run in the process by wazero:
-// no cgo and no library to install.
+// no cgo and no library to install. An application that ships a PDFium
+// library may run it natively instead, with Options.Library.
 //
 // PDFium draws the widest range of documents faithfully and is the
 // backend that can change one. Its cost is its start. The first Engine a
@@ -25,6 +26,7 @@ import (
 	"time"
 
 	"github.com/abiriadev/ggpdf"
+	"github.com/abiriadev/ggpdf/pdfium/internal/native"
 	"github.com/klippa-app/go-pdfium/enums"
 	"github.com/klippa-app/go-pdfium/references"
 	"github.com/klippa-app/go-pdfium/requests"
@@ -44,6 +46,18 @@ type Options struct {
 	// Fonts is a host directory the engine may read, shown to it where it
 	// looks for system fonts. Empty gives the engine no files at all.
 	Fonts string
+
+	// Library is the path of a PDFium shared library, such as
+	// libpdfium.so, to run natively instead of the WebAssembly build. Empty
+	// runs WebAssembly, which needs nothing installed.
+	//
+	// A native PDFium starts at once and draws about twice as fast, but the
+	// application must ship the library for each system it runs on, and a
+	// document that crashes PDFium crashes the application with it: it runs
+	// in no sandbox. A process loads one library, and keeps it loaded: an
+	// Engine for another path fails. CacheDir and Fonts are not used; the
+	// library finds the system's fonts itself.
+	Library string
 }
 
 // Engine is a running PDFium. Make one for the application, not one for
@@ -59,6 +73,15 @@ type Engine struct {
 // from the cache, so an application starts it on a worker.
 func New(o Options) (*Engine, error) {
 	e := &Engine{}
+	if o.Library != "" {
+		in, err := native.Open(o.Library)
+		if err != nil {
+			return nil, fmt.Errorf("ggpdf/pdfium: %w", err)
+		}
+		e.instance = in
+		e.closers = append(e.closers, func() { in.Close() })
+		return e, nil
+	}
 	fs := wazero.NewFSConfig()
 	if o.Fonts != "" {
 		fs = fs.WithReadOnlyDirMount(o.Fonts, "/usr/share/fonts")
@@ -258,6 +281,11 @@ func (d *document) Render(ctx context.Context, page int, scale float64) (*image.
 		})
 		if err != nil {
 			return err
+		}
+		// Pixels drawn into Go's memory are the image already.
+		if rgba, ok := out.Result.RenderedImage.(*image.RGBA); ok && out.CleanupFunc == nil {
+			img = rgba
+			return nil
 		}
 		// The engine owns these pixels until Cleanup.
 		defer out.Cleanup()

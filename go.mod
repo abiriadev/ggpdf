@@ -3,6 +3,7 @@ module github.com/abiriadev/ggpdf
 go 1.27.4
 
 require (
+	github.com/ebitengine/purego v0.11.3
 	github.com/gen2brain/folio v0.3.3
 	github.com/ironpark/ggui v0.30.0
 	github.com/klippa-app/go-pdfium v1.21.6
@@ -11,7 +12,6 @@ require (
 
 require (
 	github.com/ebitengine/hideconsole v1.0.0 // indirect
-	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/gogpu/naga v0.22.8 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/ironpark/ggfx v0.13.0 // indirect
