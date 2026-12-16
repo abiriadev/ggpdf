@@ -27,7 +27,7 @@ ggui.NewApp(ggui.AppConfig{Title: "book.pdf", Width: 900, Height: 1000},
 | Package | Description |
 | --- | --- |
 | `ggpdf` | `Document`, the interface every backend implements, page-space geometry, and text search. It imports neither ggui nor an engine. |
-| `ggpdf/pdfium` | A backend on PDFium, compiled to WebAssembly and run by wazero. |
+| `ggpdf/pdfium` | A backend on PDFium, compiled to WebAssembly and run by wazero, or a native PDFium library. |
 | `ggpdf/folio` | A backend on Folio, a renderer written in Go. |
 | `ggpdf/pdfview` | The ggui widgets: one page, or all of them in a column that scrolls and zooms, with overlays. |
 
@@ -63,6 +63,28 @@ while PDFium starts, then PDFium for what is on screen.
 
 Neither engine draws text set in a CJK font that the file does not embed.
 Files made by current software embed their fonts.
+
+### Running PDFium natively
+
+An application that ships a PDFium library can run it natively instead of
+the WebAssembly build, through purego, still without cgo:
+
+```go
+engine, err := pdfium.New(pdfium.Options{Library: "/path/to/libpdfium.so"})
+```
+
+Everything else, annotations and saving included, is the same. Native
+PDFium starts at once and draws pages about twice as fast. In return:
+
+- The application ships the library for each system it runs on, such as
+  the builds of [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries),
+  on amd64 or arm64.
+- It runs in no sandbox: a document that crashes PDFium crashes the
+  application with it. WebAssembly keeps a fault inside the engine.
+- A process loads one library and keeps it; engines share it.
+
+WebAssembly stays the default, and the one to use unless the start or the
+speed of drawing matters more than these.
 
 ## Showing a document
 
@@ -144,6 +166,12 @@ go test ./...
 
 Note that the first run of the PDFium tests compiles the engine, which takes a few
 seconds.
+
+To run the PDFium tests on a native library instead, name it:
+
+```sh
+GGPDF_PDFIUM_LIBRARY=/path/to/libpdfium.so go test ./pdfium
+```
 
 ## License
 
