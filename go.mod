@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/gen2brain/folio v0.3.3
-	github.com/ironpark/ggui v0.29.1
+	github.com/ironpark/ggui v0.30.0
 	github.com/klippa-app/go-pdfium v1.21.6
 	github.com/tetratelabs/wazero v1.12.0
 )
