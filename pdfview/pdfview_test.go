@@ -3,6 +3,7 @@ package pdfview
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -445,6 +446,17 @@ func TestZoomKeepsThePlaceSideways(t *testing.T) {
 	p.Do(func(u ggui.UI) { v.SetZoomAt(u, 4, pointer.Sub(ggui.Pt(0, toolbar))) })
 	settle(t, p, doc)
 	check("zoomed to 4")
+
+	// A wheel turned with Ctrl held, or Command on a Mac, notch by notch.
+	for i := range 3 {
+		zoom := p.Read(v.Zoom())
+		p.ScrollWith(pointer, ggui.Pt(0, 1), ggui.Mods{Ctrl: true, Meta: true})
+		settle(t, p, doc)
+		if p.Read(v.Zoom()) == zoom {
+			t.Fatalf("notch %d of the wheel with Ctrl held did not zoom", i+1)
+		}
+		check(fmt.Sprintf("notch %d of the wheel", i+1))
+	}
 
 	// Back to a zoom the window is wider than: the page is in its middle.
 	p.Do(func(u ggui.UI) { v.SetZoom(u, 1) })

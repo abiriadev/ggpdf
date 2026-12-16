@@ -76,19 +76,48 @@ func (v *View) Pages() ggui.Widget {
 		rows[i] = v.page(i, ggui.Map(span, func(s [2]int) bool { return s[0] <= i && i < s[1] }))
 	}
 	column := widget.Box(widget.Column(rows...).Gap(v.strip.gap).Align(widget.AlignCenter)).Pad(v.strip.gap)
-	centered := ggui.Custom(func(m *ggui.Mount) *centered { return &centered{child: m.Slot(column)} })
-	body := widget.Scroll(widget.Scroll(centered).Horizontal().BindOffset(v.across)).BindOffset(v.offset)
-	return ggui.Custom(func(m *ggui.Mount) *zoomer {
-		z := &zoomer{view: v, port: m.Port(), child: m.Slot(widget.Measured(body, v.window))}
-		m.Handle(ggui.Handlers{Scroll: z.scroll})
-		return z
+	f := &frame{}
+	centered := ggui.Custom(func(m *ggui.Mount) *centered {
+		c := &centered{view: v, frame: f, port: m.Port(), child: m.Slot(column)}
+		m.Handle(ggui.Handlers{Scroll: c.scroll})
+		return c
 	})
+	body := widget.Scroll(widget.Scroll(centered).Horizontal().BindOffset(v.across)).BindOffset(v.offset)
+	return ggui.Custom(func(m *ggui.Mount) *frame {
+		f.child = m.Slot(widget.Measured(body, v.window))
+		return f
+	})
+}
+
+// frame is the window of Pages, laid out as the Scrolls in it are. It
+// keeps where it was painted, to tell where in it a pointer is: a pointer
+// event is placed in the coordinates a node paints in, which are the
+// window's, not the node's own.
+type frame struct {
+	child  ggui.ChildSlot
+	origin ggui.Point
+}
+
+func (f *frame) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
+	size := lc.Measure(f.child, c)
+	lc.Place(f.child, ggui.Pt(0, 0))
+	return size
+}
+
+func (f *frame) Paint(pc *ggui.Paint) {
+	f.origin = pc.Rect().Origin
+	pc.Child(f.child)
 }
 
 // centered is as wide as the window of the Scroll around it, or as its
 // child when that is wider, with the child in the middle: pages narrower
-// than the window sit in its middle and wider ones scroll.
+// than the window sit in its middle and wider ones scroll. It zooms them
+// about the pointer for a wheel turned with Ctrl held: inside the Scrolls,
+// as the wheel goes to the innermost node that takes it.
 type centered struct {
+	view  *View
+	frame *frame
+	port  ggui.Port
 	child ggui.ChildSlot
 }
 
@@ -104,22 +133,6 @@ func (c *centered) Layout(lc *ggui.Layout, cs ggui.Constraints) ggui.Size {
 
 func (c *centered) Paint(pc *ggui.Paint) { pc.Child(c.child) }
 
-// zoomer is laid out as its child is, the column of Pages, and zooms it
-// about the pointer for a wheel turned with Ctrl held.
-type zoomer struct {
-	view  *View
-	port  ggui.Port
-	child ggui.ChildSlot
-}
-
-func (z *zoomer) Layout(lc *ggui.Layout, c ggui.Constraints) ggui.Size {
-	size := lc.Measure(z.child, c)
-	lc.Place(z.child, ggui.Pt(0, 0))
-	return size
-}
-
-func (z *zoomer) Paint(pc *ggui.Paint) { pc.Child(z.child) }
-
 // zoomPerNotch is how far one notch of the wheel zooms, and zoomPerPixel
 // how far a pixel of a trackpad's scroll does.
 const (
@@ -128,8 +141,8 @@ const (
 )
 
 // scroll zooms about the pointer for a scroll with Ctrl held, or Command
-// on a Mac, and leaves any other to the column.
-func (z *zoomer) scroll(ev ggui.ScrollEvent) bool {
+// on a Mac, and leaves any other to the Scrolls.
+func (c *centered) scroll(ev ggui.ScrollEvent) bool {
 	if !ev.Mods.Cmd() {
 		return false
 	}
@@ -137,7 +150,7 @@ func (z *zoomer) scroll(ev ggui.ScrollEvent) bool {
 	if ev.Pixels {
 		factor = math.Pow(zoomPerPixel, ev.Scroll.Y)
 	}
-	at := ev.Pos
-	z.port.Post(func(u ggui.UI) { z.view.SetZoomAt(u, u.Peek(z.view.zoom)*factor, at) })
+	at := ev.Pos.Sub(c.frame.origin)
+	c.port.Post(func(u ggui.UI) { c.view.SetZoomAt(u, u.Peek(c.view.zoom)*factor, at) })
 	return true
 }
