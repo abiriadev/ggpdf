@@ -17,6 +17,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"maps"
 	"math"
 	"sync/atomic"
 
@@ -62,7 +63,10 @@ type View struct {
 	offset, across *ggui.StateValue[float64]
 	// window is the size of the window onto the column of Pages, in
 	// logical pixels, and zero until Pages is laid out.
-	window    *ggui.StateValue[ggui.Size]
+	window *ggui.StateValue[ggui.Size]
+	// drawn counts the times each page was asked to be drawn again, for
+	// the image cache to tell its drawings apart.
+	drawn     *ggui.StateValue[map[int]int]
 	overlay   func(page int) ggui.Widget
 	maxPixels int
 	mounted   bool
@@ -86,6 +90,7 @@ func New(doc ggpdf.Document) *View {
 		offset:    ggui.State(0.0),
 		across:    ggui.State(0.0),
 		window:    ggui.State(ggui.Size{}),
+		drawn:     ggui.State(map[int]int{}),
 		maxPixels: DefaultMaxPixels,
 	}
 }
@@ -264,21 +269,29 @@ func (v *View) into(offset, lo, hi, extent, total float64) float64 {
 	return min(max((lo+hi)/2-extent/2, 0), max(total-extent, 0))
 }
 
+// Redraw draws a page again, as a page whose annotations changed needs.
+// The page keeps the drawing it has until the new one is ready.
+func (v *View) Redraw(u ggui.UI, page int) {
+	drawn := maps.Clone(u.Peek(v.drawn))
+	drawn[page]++
+	u.Set(v.drawn, drawn)
+}
+
 // source names one drawing of a page for the image cache: the View, the
-// page and the pixels to the point.
-func (v *View) source(page int, scale float64) string {
+// page, how many times it was drawn again and the pixels to the point.
+func (v *View) source(page, drawn int, scale float64) string {
 	size := v.strip.sizes[page]
 	// No sharper than the pixel budget allows.
 	scale = min(scale, math.Sqrt(float64(v.maxPixels)/(size.W*size.H)))
-	return fmt.Sprintf("ggpdf/%d/%d@%.3f", v.id, page, scale)
+	return fmt.Sprintf("ggpdf/%d/%d/%d@%.3f", v.id, page, drawn, scale)
 }
 
 // load draws what a source names. It runs on a goroutine of its own.
 func (v *View) load(ctx context.Context, src string) (image.Image, error) {
 	var id uint64
-	var page int
+	var page, drawn int
 	var scale float64
-	if _, err := fmt.Sscanf(src, "ggpdf/%d/%d@%f", &id, &page, &scale); err != nil || id != v.id {
+	if _, err := fmt.Sscanf(src, "ggpdf/%d/%d/%d@%f", &id, &page, &drawn, &scale); err != nil || id != v.id {
 		return nil, fmt.Errorf("pdfview: not a page of this view: %q", src)
 	}
 	return v.doc.Render(ctx, page, scale)

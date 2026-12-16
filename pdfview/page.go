@@ -29,7 +29,7 @@ func (v *View) page(page int, near ggui.Source[bool]) ggui.Widget {
 		return ggui.Component(func(ggui.Build) ggui.Widget {
 			scale := ggui.WindowScale()
 			src := ggui.Derived(func(r ggui.Read) string {
-				return v.source(page, r.Get(v.zoom)*r.Get(scale))
+				return v.source(page, r.Get(v.drawn)[page], r.Get(v.zoom)*r.Get(scale))
 			})
 			image := widget.AsyncImage("").BindSrc(src).Loader(v.load).
 				FullResolution().KeepPrevious().Fit(ggui.FitFill).

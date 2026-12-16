@@ -510,3 +510,19 @@ func TestReveal(t *testing.T) {
 		t.Errorf("the last page revealed ends at %v, want the column's end at the window's", r.Origin.Y+r.Size.H)
 	}
 }
+
+func TestRedrawDrawsAPageAgain(t *testing.T) {
+	doc := newFake(2, ggpdf.Size{W: 100, H: 150})
+	v := New(doc)
+	p := ggui.NewProbe(widget.Column(v.Page(0), v.Page(1)), ggui.Sz(800, 600))
+	defer p.Close()
+	settle(t, p, doc)
+	if len(doc.renders[0]) != 1 || len(doc.renders[1]) != 1 {
+		t.Fatalf("drawn %v, want each page once", doc.renders)
+	}
+	p.Do(func(u ggui.UI) { v.Redraw(u, 1) })
+	settle(t, p, doc)
+	if len(doc.renders[0]) != 1 || len(doc.renders[1]) != 2 {
+		t.Fatalf("after a redraw of page 2, drawn %v; want page 1 once and page 2 twice", doc.renders)
+	}
+}
