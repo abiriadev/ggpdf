@@ -256,32 +256,46 @@ func (d *document) AddAnnotation(ctx context.Context, page int, a ggpdf.Annotati
 		}
 		h := created.Annotation
 		defer p.FPDFPage_CloseAnnot(&requests.FPDFPage_CloseAnnot{Annotation: h})
-		for _, l := range a.Lines {
-			if _, err := p.FPDFAnnot_AppendAttachmentPoints(&requests.FPDFAnnot_AppendAttachmentPoints{Annotation: h, AttachmentPoints: toQuad(inv, l)}); err != nil {
-				return err
+		if err := fill(p, h, inv, a); err != nil {
+			// Not left half made.
+			if at, ierr := p.FPDFPage_GetAnnotIndex(&requests.FPDFPage_GetAnnotIndex{Page: d.page(page), Annotation: h}); ierr == nil {
+				p.FPDFPage_RemoveAnnot(&requests.FPDFPage_RemoveAnnot{Page: d.page(page), Index: at.Index})
 			}
-		}
-		if _, err := p.FPDFAnnot_SetRect(&requests.FPDFAnnot_SetRect{Annotation: h, Rect: toRect(inv, a.Area)}); err != nil {
-			return err
-		}
-		if _, err := p.FPDFAnnot_SetFlags(&requests.FPDFAnnot_SetFlags{Annotation: h, Flags: enums.FPDF_ANNOT_FLAG_PRINT}); err != nil {
-			return err
-		}
-		if err := setString(p, h, "NM", a.ID); err != nil {
 			return err
 		}
 		d.touch(page)
-		return write(p, h, a)
+		return nil
 	})
 	return a, err
 }
 
-// write gives an annotation the Color, Contents and Author of a, and
-// marks it changed now.
-func write(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, a ggpdf.Annotation) error {
-	c := a.Color
-	if _, err := p.FPDFAnnot_SetColor(&requests.FPDFAnnot_SetColor{Annotation: h, ColorType: enums.FPDFANNOT_COLORTYPE_Color, R: uint(c.R), G: uint(c.G), B: uint(c.B), A: uint(c.A)}); err != nil {
+// fill gives an annotation just made what a says of it.
+func fill(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, inv ggpdf.Affine, a ggpdf.Annotation) error {
+	for _, l := range a.Lines {
+		if _, err := p.FPDFAnnot_AppendAttachmentPoints(&requests.FPDFAnnot_AppendAttachmentPoints{Annotation: h, AttachmentPoints: toQuad(inv, l)}); err != nil {
+			return err
+		}
+	}
+	if _, err := p.FPDFAnnot_SetRect(&requests.FPDFAnnot_SetRect{Annotation: h, Rect: toRect(inv, a.Area)}); err != nil {
 		return err
+	}
+	if _, err := p.FPDFAnnot_SetFlags(&requests.FPDFAnnot_SetFlags{Annotation: h, Flags: enums.FPDF_ANNOT_FLAG_PRINT}); err != nil {
+		return err
+	}
+	if err := setString(p, h, "NM", a.ID); err != nil {
+		return err
+	}
+	return write(p, h, a, true)
+}
+
+// write gives an annotation the Contents and Author of a, and its Color
+// too if colour, and marks it changed now.
+func write(p gopdfium.Pdfium, h references.FPDF_ANNOTATION, a ggpdf.Annotation, colour bool) error {
+	c := a.Color
+	if colour {
+		if _, err := p.FPDFAnnot_SetColor(&requests.FPDFAnnot_SetColor{Annotation: h, ColorType: enums.FPDFANNOT_COLORTYPE_Color, R: uint(c.R), G: uint(c.G), B: uint(c.B), A: uint(c.A)}); err != nil {
+			return err
+		}
 	}
 	for _, kv := range [][2]string{{"Contents", a.Contents}, {"T", a.Author}, {"M", pdfDate(time.Now())}} {
 		// An empty text is left out, unless it clears one already there.
@@ -314,12 +328,22 @@ func (d *document) UpdateAnnotation(ctx context.Context, page int, a ggpdf.Annot
 		return d.annot(p, page, i, func(h references.FPDF_ANNOTATION) error {
 			// The appearance is drawn in the old colour, and PDFium takes
 			// a colour only for an annotation without one: it draws a new
-			// one the next time the page is drawn.
+			// one the next time the page is drawn. It draws none for an
+			// annotation of a kind ggpdf does not tell apart, a stamp say,
+			// which keeps the one it has.
+			sub, err := p.FPDFAnnot_GetSubtype(&requests.FPDFAnnot_GetSubtype{Annotation: h})
+			if err != nil {
+				return err
+			}
+			if _, known := kinds[sub.Subtype]; !known {
+				d.touch(page)
+				return write(p, h, a, false)
+			}
 			if _, err := p.FPDFAnnot_SetAP(&requests.FPDFAnnot_SetAP{Annotation: h, AppearanceMode: enums.FPDF_ANNOT_APPEARANCEMODE_NORMAL}); err != nil {
 				return err
 			}
 			d.touch(page)
-			return write(p, h, a)
+			return write(p, h, a, true)
 		})
 	})
 }
@@ -335,7 +359,7 @@ func (d *document) RemoveAnnotation(ctx context.Context, page int, id string) er
 		}
 		// The popup that shows a markup's text goes with it.
 		popup := -1
-		d.annot(p, page, i, func(h references.FPDF_ANNOTATION) error {
+		err = d.annot(p, page, i, func(h references.FPDF_ANNOTATION) error {
 			linked, err := p.FPDFAnnot_GetLinkedAnnot(&requests.FPDFAnnot_GetLinkedAnnot{Annotation: h, Key: "Popup"})
 			if err != nil {
 				return nil
@@ -346,6 +370,9 @@ func (d *document) RemoveAnnotation(ctx context.Context, page int, id string) er
 			}
 			return nil
 		})
+		if err != nil {
+			return err
+		}
 		// The later goes first, so that the earlier keeps its index.
 		for _, j := range []int{max(i, popup), min(i, popup)} {
 			if j < 0 {
@@ -406,7 +433,6 @@ func (d *document) Save(ctx context.Context, w io.Writer) error {
 		if _, err := p.FPDF_SaveAsCopy(&requests.FPDF_SaveAsCopy{Flags: requests.SaveFlagIncremental, Document: d.handle, FileWriter: &saved}); err != nil {
 			return err
 		}
-		clear(d.changed)
 		original := make([]byte, d.size)
 		if _, err := d.reader.Seek(0, io.SeekStart); err != nil {
 			return err
@@ -414,8 +440,11 @@ func (d *document) Save(ctx context.Context, w io.Writer) error {
 		if _, err := io.ReadFull(d.reader, original); err != nil {
 			return err
 		}
-		_, err := w.Write(trim(original, saved.Bytes()))
-		return err
+		if _, err := w.Write(trim(original, saved.Bytes())); err != nil {
+			return err
+		}
+		clear(d.changed)
+		return nil
 	})
 }
 
