@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/abiriadev/ggpdf"
 	"github.com/gen2brain/folio/syntax"
@@ -147,5 +148,33 @@ func TestEncodeWritesANumberAsPDFReadsIt(t *testing.T) {
 		if err := encode(&bytes.Buffer{}, syntax.Real(v)); err == nil {
 			t.Errorf("%v is written, though PDF has no such number", v)
 		}
+	}
+}
+
+func TestAnOutlineThatLoopsEnds(t *testing.T) {
+	if testOptions().Library == "" {
+		t.Skip("go-pdfium's outline has no end for one that loops")
+	}
+	// Each of A, B and C has A for its first child.
+	doc := open(t, build([]object{
+		{1, 0, "<</Type/Catalog/Pages 2 0 R/Outlines 4 0 R>>"},
+		{2, 0, "<</Type/Pages/Kids[3 0 R]/Count 1>>"},
+		{3, 0, "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>"},
+		{4, 0, "<</Type/Outlines/First 5 0 R/Last 7 0 R/Count 3>>"},
+		{5, 0, "<</Title(A)/Parent 4 0 R/Next 6 0 R/First 5 0 R/Last 5 0 R/Count 1>>"},
+		{6, 0, "<</Title(B)/Parent 4 0 R/Prev 5 0 R/Next 7 0 R/First 5 0 R/Last 5 0 R/Count 1>>"},
+		{7, 0, "<</Title(C)/Parent 4 0 R/Prev 6 0 R/First 5 0 R/Last 5 0 R/Count 1>>"},
+	}))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if _, err := doc.Outline(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the outline of an outline that loops never ends")
 	}
 }

@@ -64,7 +64,13 @@ var (
 // through. purego cannot free a callback, so they are made once.
 var callbacks = sync.OnceValues(func() (getBlock, writeBlock uintptr) {
 	// Both run inside a call into PDFium, with mu held.
-	getBlock = purego.NewCallback(func(param, position, buf, size uintptr) uintptr {
+	getBlock = purego.NewCallback(func(param, position, buf, size uintptr) (ok uintptr) {
+		// A panic must not unwind through PDFium.
+		defer func() {
+			if recover() != nil {
+				ok = 0
+			}
+		}()
 		s := sources[param]
 		size = uintptr(ulong(size))
 		if s == nil || size == 0 {
@@ -79,7 +85,12 @@ var callbacks = sync.OnceValues(func() (getBlock, writeBlock uintptr) {
 		}
 		return 1
 	})
-	writeBlock = purego.NewCallback(func(this, data, size uintptr) uintptr {
+	writeBlock = purego.NewCallback(func(this, data, size uintptr) (ok uintptr) {
+		defer func() {
+			if recover() != nil {
+				ok = 0
+			}
+		}()
 		size = uintptr(ulong(size))
 		if writer == nil {
 			return 0
@@ -173,7 +184,10 @@ func (in *Instance) doc(r references.FPDF_DOCUMENT) (*document, uintptr, error) 
 }
 
 // page loads a page, as go-pdfium does: the document's page loaded
-// already, or that one closed and this one loaded.
+// already, or that one closed and this one loaded. Loading another page
+// ends the annotations got from the one closed, and their handles are
+// not tracked: a handle is used only until another page of its document
+// is loaded, and closed once.
 func (in *Instance) page(p requests.Page) (uintptr, error) {
 	if p.ByIndex == nil {
 		return 0, errors.New("a page is asked for by its index")
@@ -204,6 +218,9 @@ func (in *Instance) OpenDocument(r *requests.OpenDocument) (*responses.OpenDocum
 	defer in.leave()
 	if r.FileReader == nil || r.Password != nil {
 		return nil, errors.New("a document is opened from a reader, without a password")
+	}
+	if r.FileReaderSize < 0 || uint64(r.FileReaderSize) > uint64(^ulong(0)) {
+		return nil, errors.New("the file is too large for PDFium to read here")
 	}
 	getBlock, _ := callbacks()
 	nextSource++

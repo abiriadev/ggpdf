@@ -60,6 +60,9 @@ func (in *Instance) RenderPageInPixels(r *requests.RenderPageInPixels) (*respons
 		return nil, err
 	}
 	w, h := fit(in.l.FPDF_GetPageWidth(page), in.l.FPDF_GetPageHeight(page), r.Width, r.Height)
+	if w <= 0 || h <= 0 {
+		return nil, errors.New("the page has no size to draw at")
+	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	var pin runtime.Pinner
 	pin.Pin(&img.Pix[0])
@@ -300,22 +303,20 @@ func (in *Instance) GetBookmarks(r *requests.GetBookmarks) (*responses.GetBookma
 	if err != nil {
 		return nil, err
 	}
-	return &responses.GetBookmarks{Bookmarks: in.bookmarks(doc, in.l.FPDFBookmark_GetFirstChild(doc, 0), 0)}, nil
+	return &responses.GetBookmarks{Bookmarks: in.bookmarks(doc, in.l.FPDFBookmark_GetFirstChild(doc, 0), map[uintptr]bool{})}, nil
 }
 
 // bookmarks are a bookmark and its siblings after it, with their
-// children. A tree deeper than any outline is cut, for one that loops.
-// mu is held.
-func (in *Instance) bookmarks(doc, first uintptr, depth int) []responses.GetBookmarksBookmark {
-	const deepest = 64
+// children. Each is visited once, so that an outline that loops back on
+// itself ends. mu is held.
+func (in *Instance) bookmarks(doc, first uintptr, seen map[uintptr]bool) []responses.GetBookmarksBookmark {
 	var out []responses.GetBookmarksBookmark
-	seen := map[uintptr]bool{}
-	for b := first; b != 0 && !seen[b] && depth < deepest; b = in.l.FPDFBookmark_GetNextSibling(doc, b) {
+	for b := first; b != 0 && !seen[b]; b = in.l.FPDFBookmark_GetNextSibling(doc, b) {
 		seen[b] = true
 		mark := responses.GetBookmarksBookmark{
 			Reference: ref[references.FPDF_BOOKMARK](b),
 			Title:     in.title(b),
-			Children:  in.bookmarks(doc, in.l.FPDFBookmark_GetFirstChild(doc, b), depth+1),
+			Children:  in.bookmarks(doc, in.l.FPDFBookmark_GetFirstChild(doc, b), seen),
 		}
 		if dest := in.l.FPDFBookmark_GetDest(doc, b); dest != 0 {
 			mark.DestInfo = in.destInfo(doc, dest)
