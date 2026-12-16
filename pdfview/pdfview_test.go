@@ -192,6 +192,16 @@ func TestPageFollowsZoomAndScale(t *testing.T) {
 		t.Errorf("drawn at %v after the zoom, want 3", got)
 	}
 
+	// Moved to a screen of another density.
+	p.SetScale(3)
+	settle(t, p, doc)
+	if got := doc.drawn()[0]; !near(got, 4.5) {
+		t.Errorf("drawn at %v on a screen of scale 3, want 4.5", got)
+	}
+	if r := rectOf(t, p, "Page 1"); r.Size != ggui.Sz(150, 225) {
+		t.Errorf("page on a screen of scale 3 is %v, want 150 by 225", r.Size)
+	}
+
 	p.Do(func(u ggui.UI) { v.SetZoom(u, 1000) })
 	if got := p.Read(v.Zoom()); got != MaxZoom {
 		t.Errorf("zoom = %v, want it held to %v", got, MaxZoom)

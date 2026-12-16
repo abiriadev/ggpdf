@@ -57,13 +57,11 @@ type View struct {
 	id    uint64 // tells this View's pages apart in the image cache
 	strip *strip
 	zoom  *ggui.StateValue[float64]
-	// offset is how far Pages is scrolled, and width and extent how wide
-	// and how tall its window
-	// is, in logical pixels. They are zero until Pages is laid out.
-	offset, width, extent *ggui.StateValue[float64]
-	// scale is the device pixels to the logical pixel of the window the
-	// View is shown in, and zero until it is laid out there.
-	scale     *ggui.StateValue[float64]
+	// offset is how far Pages is scrolled, in logical pixels.
+	offset *ggui.StateValue[float64]
+	// window is the size of the window onto the column of Pages, in
+	// logical pixels, and zero until Pages is laid out.
+	window    *ggui.StateValue[ggui.Size]
 	overlay   func(page int) ggui.Widget
 	maxPixels int
 	mounted   bool
@@ -85,9 +83,7 @@ func New(doc ggpdf.Document) *View {
 		strip:     newStrip(sizes, DefaultGap),
 		zoom:      ggui.State(1.0),
 		offset:    ggui.State(0.0),
-		width:     ggui.State(0.0),
-		extent:    ggui.State(0.0),
-		scale:     ggui.State(0.0),
+		window:    ggui.State(ggui.Size{}),
 		maxPixels: DefaultMaxPixels,
 	}
 }
@@ -150,7 +146,7 @@ func (v *View) FitPage(page int, size ggui.Size) float64 {
 // ZoomToWidth zooms so that the widest page fills the width of the
 // window of Pages. It does nothing before Pages is laid out.
 func (v *View) ZoomToWidth(u ggui.UI) {
-	if width := u.Peek(v.width); width > 0 {
+	if width := u.Peek(v.window).W; width > 0 {
 		v.SetZoom(u, v.FitWidth(width))
 	}
 }
@@ -159,12 +155,12 @@ func (v *View) ZoomToWidth(u ggui.UI) {
 // fits it whole, and scrolls to that page. It does nothing before Pages
 // is laid out.
 func (v *View) ZoomToPage(u ggui.UI) {
-	width, extent := u.Peek(v.width), u.Peek(v.extent)
-	if width <= 0 || extent <= 0 || v.NumPages() == 0 {
+	window := u.Peek(v.window)
+	if window.W <= 0 || window.H <= 0 || v.NumPages() == 0 {
 		return
 	}
 	page := v.strip.pageAt(u.Peek(v.offset)+v.strip.gap+0.5, u.Peek(v.zoom))
-	v.SetZoom(u, v.FitPage(page, ggui.Sz(width, extent)))
+	v.SetZoom(u, v.FitPage(page, window))
 	v.GoToPage(u, page)
 }
 
