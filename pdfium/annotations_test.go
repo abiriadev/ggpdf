@@ -7,7 +7,6 @@ import (
 	"image/color"
 	"math"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/abiriadev/ggpdf"
@@ -18,7 +17,7 @@ import (
 // engine is an engine for a test, its compiled code kept between runs.
 func engine(t *testing.T) *pdfium.Engine {
 	t.Helper()
-	e, err := pdfium.New(pdfium.Options{CacheDir: filepath.Join(os.TempDir(), "ggpdf-test-pdfium")})
+	e, err := pdfium.New(pdfium.TestOptions())
 	if err != nil {
 		t.Fatal(err)
 	}

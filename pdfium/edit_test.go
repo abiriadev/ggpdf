@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"image/color"
 	"math"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/abiriadev/ggpdf"
@@ -46,7 +44,7 @@ func build(objects []object) []byte {
 
 func open(t *testing.T, file []byte) *document {
 	t.Helper()
-	e, err := New(Options{CacheDir: filepath.Join(os.TempDir(), "ggpdf-test-pdfium")})
+	e, err := New(testOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
