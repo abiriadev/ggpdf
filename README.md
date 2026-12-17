@@ -175,6 +175,11 @@ To run the PDFium tests on a native library instead, name it:
 GGPDF_PDFIUM_LIBRARY=/path/to/libpdfium.so go test ./pdfium
 ```
 
+With Nix, `nix develop` gives a shell with Go and the libraries the viewer
+example draws with, and `nix develop .#native` one whose tests run on a
+native PDFium. `nix flake check` runs the tests on both, and
+`nix run . -- book.pdf` opens the viewer.
+
 ## License
 
 [MIT](./LICENSE)
