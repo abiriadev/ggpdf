@@ -199,3 +199,29 @@ func TestAnOutlineItemLeadsWhereItsActionDoes(t *testing.T) {
 		t.Errorf("Web opens %q", got)
 	}
 }
+
+func TestAnOutlineThatLoopsKeepsItsItems(t *testing.T) {
+	// A and B both have A for their first child.
+	doc := open(t, build([]object{
+		{1, 0, "<</Type/Catalog/Pages 2 0 R/Outlines 4 0 R>>"},
+		{2, 0, "<</Type/Pages/Kids[3 0 R]/Count 1>>"},
+		{3, 0, "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>"},
+		{4, 0, "<</Type/Outlines/First 5 0 R/Last 6 0 R/Count 2>>"},
+		{5, 0, "<</Title(A)/Parent 4 0 R/Next 6 0 R/First 5 0 R/Last 5 0 R/Count 1>>"},
+		{6, 0, "<</Title(B)/Parent 4 0 R/Prev 5 0 R/First 5 0 R/Last 5 0 R/Count 1>>"},
+	}))
+	items, err := doc.Outline(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 || items[1].Title != "B" {
+		t.Fatalf("the top of the outline is %d items", len(items))
+	}
+	depth := 0
+	for at := items; len(at) > 0; at = at[0].Children {
+		depth++
+	}
+	if depth > 64 {
+		t.Errorf("the outline is %d levels deep", depth)
+	}
+}
