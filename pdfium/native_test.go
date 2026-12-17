@@ -3,7 +3,9 @@ package pdfium_test
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 
@@ -81,9 +83,31 @@ func TestANativeEngineOfAnotherLibraryIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.Close()
-	if other, err := pdfium.New(pdfium.Options{Library: path + ".other"}); err == nil {
-		other.Close()
+	// The same library through a link is the one loaded.
+	dir := t.TempDir()
+	link := filepath.Join(dir, "link.so")
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	if same, err := pdfium.New(pdfium.Options{Library: link}); err != nil {
+		t.Errorf("the library through a link is refused: %v", err)
+	} else {
+		same.Close()
+	}
+	// A copy of it is another.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "other.so")
+	if err := os.WriteFile(other, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if e, err := pdfium.New(pdfium.Options{Library: other}); err == nil {
+		e.Close()
 		t.Error("a second library was loaded")
+	} else if !strings.Contains(err.Error(), "loaded from") {
+		t.Errorf("a second library is refused with %v", err)
 	}
 }
 

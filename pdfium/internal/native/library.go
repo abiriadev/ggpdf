@@ -5,6 +5,7 @@ package native
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"unsafe"
 
@@ -113,6 +114,13 @@ var (
 // load loads and starts the library at path, or returns the one already
 // started from it. mu is held.
 func load(path string) (*lib, error) {
+	// The same file, however it is named.
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			path = real
+		}
+	}
 	if pdfium != nil {
 		if path != loadedFrom {
 			return nil, fmt.Errorf("PDFium is loaded from %s already", loadedFrom)
