@@ -1,7 +1,5 @@
-// Package native runs a PDFium shared library in the process, through
-// purego: no cgo, but a library to ship. It makes the calls of go-pdfium
-// that ggpdf's PDFium backend makes, as go-pdfium makes them, so that
-// the backend is the same on it as on WebAssembly.
+//go:build (linux || darwin || windows) && !android && !ios && (amd64 || arm64)
+
 package native
 
 import (
@@ -117,9 +115,6 @@ func cMemory(addr, size uintptr) []byte {
 // returns an Instance of it. Every Instance of a process is of the same
 // library: one at another path is refused.
 func Open(path string) (*Instance, error) {
-	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
-		return nil, fmt.Errorf("PDFium is run natively on amd64 and arm64, not %s", runtime.GOARCH)
-	}
 	mu.Lock()
 	defer mu.Unlock()
 	l, err := load(path)

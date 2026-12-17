@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build (linux || darwin) && !android && !ios && (amd64 || arm64)
 
 package native
 

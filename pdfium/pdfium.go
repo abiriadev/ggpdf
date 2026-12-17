@@ -26,7 +26,6 @@ import (
 	"time"
 
 	"github.com/abiriadev/ggpdf"
-	"github.com/abiriadev/ggpdf/pdfium/internal/native"
 	"github.com/klippa-app/go-pdfium/enums"
 	"github.com/klippa-app/go-pdfium/references"
 	"github.com/klippa-app/go-pdfium/requests"
@@ -74,12 +73,12 @@ type Engine struct {
 func New(o Options) (*Engine, error) {
 	e := &Engine{}
 	if o.Library != "" {
-		in, err := native.Open(o.Library)
+		in, closeIt, err := openNative(o.Library)
 		if err != nil {
 			return nil, fmt.Errorf("ggpdf/pdfium: %w", err)
 		}
 		e.instance = in
-		e.closers = append(e.closers, func() { in.Close() })
+		e.closers = append(e.closers, closeIt)
 		return e, nil
 	}
 	fs := wazero.NewFSConfig()
