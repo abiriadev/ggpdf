@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/ebitengine/purego"
+	pdfiumerrors "github.com/klippa-app/go-pdfium/errors"
 	"github.com/klippa-app/go-pdfium/references"
 	"github.com/klippa-app/go-pdfium/requests"
 	"github.com/klippa-app/go-pdfium/responses"
@@ -200,7 +201,7 @@ func (in *Instance) page(p requests.Page) (uintptr, error) {
 	}
 	page := in.l.FPDF_LoadPage(h, int32(p.ByIndex.Index))
 	if page == 0 {
-		return 0, fmt.Errorf("cannot load page %d", p.ByIndex.Index)
+		return 0, pdfiumerrors.ErrPage
 	}
 	d.page, d.pageIndex = page, p.ByIndex.Index
 	return page, nil
@@ -228,27 +229,27 @@ func (in *Instance) OpenDocument(r *requests.OpenDocument) (*responses.OpenDocum
 		code := in.l.FPDF_GetLastError()
 		s.pinner.Unpin()
 		delete(sources, id)
-		return nil, fmt.Errorf("cannot open the document: %s", lastError(code))
+		return nil, lastError(code)
 	}
 	in.docs[h] = &document{handle: h, source: s}
 	return &responses.OpenDocument{Document: ref[references.FPDF_DOCUMENT](h)}, nil
 }
 
-// lastError says what FPDF_GetLastError's code means.
-func lastError(code ulong) string {
+// lastError is the error of go-pdfium for FPDF_GetLastError's code.
+func lastError(code ulong) error {
 	switch code {
 	case 2:
-		return "file not found or could not be opened"
+		return pdfiumerrors.ErrFile
 	case 3:
-		return "file not in PDF format or corrupted"
+		return pdfiumerrors.ErrFormat
 	case 4:
-		return "password required or incorrect password"
+		return pdfiumerrors.ErrPassword
 	case 5:
-		return "unsupported security scheme"
+		return pdfiumerrors.ErrSecurity
 	case 6:
-		return "page not found or content error"
+		return pdfiumerrors.ErrPage
 	}
-	return fmt.Sprintf("error %d", code)
+	return pdfiumerrors.ErrUnknown
 }
 
 // close closes a document. mu is held.

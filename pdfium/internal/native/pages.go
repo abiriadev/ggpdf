@@ -65,6 +65,10 @@ func (in *Instance) RenderPageInPixels(r *requests.RenderPageInPixels) (*respons
 	if w <= 0 || h <= 0 {
 		return nil, errors.New("the page has no size to draw at")
 	}
+	// As go-pdfium limits it, and as PDFium takes a size.
+	if int64(w)*4*int64(h) > math.MaxUint32 || int64(w)*4 > math.MaxInt32 || int64(h) > math.MaxInt32 {
+		return nil, errors.New("the image to render is too large")
+	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	var pin runtime.Pinner
 	pin.Pin(&img.Pix[0])

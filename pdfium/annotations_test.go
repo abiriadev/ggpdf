@@ -292,3 +292,18 @@ func TestASaveAppendsOnlyWhatChanged(t *testing.T) {
 		t.Errorf("the update has %d objects, want the page, the underline and its appearance", bytes.Count(update, []byte(" obj\n")))
 	}
 }
+
+func TestAPageTooLargeToDrawIsRefused(t *testing.T) {
+	doc, err := engine(t).Open(conformance.Fixture("lines.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer doc.Close()
+	// 400 by 300 points at 100 times is more than 4 GiB of pixels.
+	if img, err := doc.Render(context.Background(), 0, 100); err == nil {
+		t.Errorf("drew a page of %v", img.Bounds())
+	}
+	if _, err := doc.Render(context.Background(), 0, 1); err != nil {
+		t.Errorf("after one too large, a page draws no more: %v", err)
+	}
+}
