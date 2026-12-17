@@ -294,7 +294,7 @@ func (in *Instance) GetActionInfo(r *requests.GetActionInfo) (*responses.GetActi
 	return &responses.GetActionInfo{ActionInfo: *in.actionInfo(doc, action)}, nil
 }
 
-func (in *Instance) GetBookmarks(r *requests.GetBookmarks) (*responses.GetBookmarks, error) {
+func (in *Instance) FPDFBookmark_GetFirstChild(r *requests.FPDFBookmark_GetFirstChild) (*responses.FPDFBookmark_GetFirstChild, error) {
 	if err := in.enter(); err != nil {
 		return nil, err
 	}
@@ -303,30 +303,89 @@ func (in *Instance) GetBookmarks(r *requests.GetBookmarks) (*responses.GetBookma
 	if err != nil {
 		return nil, err
 	}
-	return &responses.GetBookmarks{Bookmarks: in.bookmarks(doc, in.l.FPDFBookmark_GetFirstChild(doc, 0), map[uintptr]bool{})}, nil
+	var parent uintptr
+	if r.Bookmark != nil {
+		if parent, err = handle(*r.Bookmark); err != nil {
+			return nil, err
+		}
+	}
+	child := in.l.FPDFBookmark_GetFirstChild(doc, parent)
+	if child == 0 {
+		return &responses.FPDFBookmark_GetFirstChild{}, nil
+	}
+	b := ref[references.FPDF_BOOKMARK](child)
+	return &responses.FPDFBookmark_GetFirstChild{Bookmark: &b}, nil
 }
 
-// bookmarks are a bookmark and its siblings after it, with their
-// children. Each is visited once, so that an outline that loops back on
-// itself ends. mu is held.
-func (in *Instance) bookmarks(doc, first uintptr, seen map[uintptr]bool) []responses.GetBookmarksBookmark {
-	var out []responses.GetBookmarksBookmark
-	for b := first; b != 0 && !seen[b]; b = in.l.FPDFBookmark_GetNextSibling(doc, b) {
-		seen[b] = true
-		mark := responses.GetBookmarksBookmark{
-			Reference: ref[references.FPDF_BOOKMARK](b),
-			Title:     in.title(b),
-			Children:  in.bookmarks(doc, in.l.FPDFBookmark_GetFirstChild(doc, b), seen),
-		}
-		if dest := in.l.FPDFBookmark_GetDest(doc, b); dest != 0 {
-			mark.DestInfo = in.destInfo(doc, dest)
-		}
-		if action := in.l.FPDFBookmark_GetAction(b); action != 0 {
-			mark.ActionInfo = in.actionInfo(doc, action)
-		}
-		out = append(out, mark)
+func (in *Instance) FPDFBookmark_GetNextSibling(r *requests.FPDFBookmark_GetNextSibling) (*responses.FPDFBookmark_GetNextSibling, error) {
+	if err := in.enter(); err != nil {
+		return nil, err
 	}
-	return out
+	defer in.leave()
+	_, doc, err := in.doc(r.Document)
+	if err != nil {
+		return nil, err
+	}
+	b, err := handle(r.Bookmark)
+	if err != nil {
+		return nil, err
+	}
+	next := in.l.FPDFBookmark_GetNextSibling(doc, b)
+	if next == 0 {
+		return &responses.FPDFBookmark_GetNextSibling{}, nil
+	}
+	n := ref[references.FPDF_BOOKMARK](next)
+	return &responses.FPDFBookmark_GetNextSibling{Bookmark: &n}, nil
+}
+
+func (in *Instance) FPDFBookmark_GetTitle(r *requests.FPDFBookmark_GetTitle) (*responses.FPDFBookmark_GetTitle, error) {
+	if err := in.enter(); err != nil {
+		return nil, err
+	}
+	defer in.leave()
+	b, err := handle(r.Bookmark)
+	if err != nil {
+		return nil, err
+	}
+	return &responses.FPDFBookmark_GetTitle{Title: in.title(b)}, nil
+}
+
+func (in *Instance) FPDFBookmark_GetDest(r *requests.FPDFBookmark_GetDest) (*responses.FPDFBookmark_GetDest, error) {
+	if err := in.enter(); err != nil {
+		return nil, err
+	}
+	defer in.leave()
+	_, doc, err := in.doc(r.Document)
+	if err != nil {
+		return nil, err
+	}
+	b, err := handle(r.Bookmark)
+	if err != nil {
+		return nil, err
+	}
+	dest := in.l.FPDFBookmark_GetDest(doc, b)
+	if dest == 0 {
+		return &responses.FPDFBookmark_GetDest{}, nil
+	}
+	d := ref[references.FPDF_DEST](dest)
+	return &responses.FPDFBookmark_GetDest{Dest: &d}, nil
+}
+
+func (in *Instance) FPDFBookmark_GetAction(r *requests.FPDFBookmark_GetAction) (*responses.FPDFBookmark_GetAction, error) {
+	if err := in.enter(); err != nil {
+		return nil, err
+	}
+	defer in.leave()
+	b, err := handle(r.Bookmark)
+	if err != nil {
+		return nil, err
+	}
+	action := in.l.FPDFBookmark_GetAction(b)
+	if action == 0 {
+		return &responses.FPDFBookmark_GetAction{}, nil
+	}
+	a := ref[references.FPDF_ACTION](action)
+	return &responses.FPDFBookmark_GetAction{Action: &a}, nil
 }
 
 // title is a bookmark's title. mu is held.

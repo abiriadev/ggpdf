@@ -439,11 +439,8 @@ func (d *document) Links(ctx context.Context, page int) ([]ggpdf.Link, error) {
 func (d *document) Outline(ctx context.Context) ([]ggpdf.OutlineItem, error) {
 	var items []ggpdf.OutlineItem
 	err := d.with(ctx, "outline", func(p calls) error {
-		out, err := p.GetBookmarks(&requests.GetBookmarks{Document: d.handle})
-		if err != nil {
-			return err
-		}
-		items = d.outline(p, out.Bookmarks)
+		w := &outlineWalk{p: p, seen: map[references.FPDF_BOOKMARK]bool{}, left: mostBookmarks}
+		items = d.outline(w, nil)
 		return nil
 	})
 	if err != nil {
@@ -452,22 +449,56 @@ func (d *document) Outline(ctx context.Context) ([]ggpdf.OutlineItem, error) {
 	return items, nil
 }
 
-func (d *document) outline(p calls, marks []responses.GetBookmarksBookmark) []ggpdf.OutlineItem {
-	if len(marks) == 0 {
+// mostBookmarks is the most items of an outline read, more than any
+// outline has: an outline that loops back on itself ends there.
+const mostBookmarks = 1 << 15
+
+// outlineWalk is the walk of a document's outline: the bookmarks seen,
+// and how many more may be read.
+type outlineWalk struct {
+	p    calls
+	seen map[references.FPDF_BOOKMARK]bool
+	left int
+}
+
+// outline are the items under a bookmark, or the top items under nil.
+// It walks the bookmarks itself, not with go-pdfium's GetBookmarks, which
+// follows a loop for ever and drops the action of every bookmark.
+func (d *document) outline(w *outlineWalk, parent *references.FPDF_BOOKMARK) []ggpdf.OutlineItem {
+	first, err := w.p.FPDFBookmark_GetFirstChild(&requests.FPDFBookmark_GetFirstChild{Document: d.handle, Bookmark: parent})
+	if err != nil {
 		return nil
 	}
-	items := make([]ggpdf.OutlineItem, len(marks))
-	for i, b := range marks {
-		item := ggpdf.OutlineItem{Title: b.Title, Target: d.target(p, b.DestInfo), Children: d.outline(p, b.Children)}
-		if a := b.ActionInfo; a != nil {
-			if item.Target.Page < 0 {
-				item.Target = d.target(p, a.DestInfo)
-			}
-			if a.URIPath != nil {
-				item.URI = *a.URIPath
+	var items []ggpdf.OutlineItem
+	for b := first.Bookmark; b != nil && !w.seen[*b] && w.left > 0; {
+		w.seen[*b] = true
+		w.left--
+		item := ggpdf.OutlineItem{Target: ggpdf.NoTarget}
+		if t, err := w.p.FPDFBookmark_GetTitle(&requests.FPDFBookmark_GetTitle{Bookmark: *b}); err == nil {
+			item.Title = t.Title
+		}
+		if dest, err := w.p.FPDFBookmark_GetDest(&requests.FPDFBookmark_GetDest{Document: d.handle, Bookmark: *b}); err == nil && dest.Dest != nil {
+			if info, err := w.p.GetDestInfo(&requests.GetDestInfo{Document: d.handle, Dest: *dest.Dest}); err == nil {
+				item.Target = d.target(w.p, &info.DestInfo)
 			}
 		}
-		items[i] = item
+		if action, err := w.p.FPDFBookmark_GetAction(&requests.FPDFBookmark_GetAction{Bookmark: *b}); err == nil && action.Action != nil {
+			if info, err := w.p.GetActionInfo(&requests.GetActionInfo{Document: d.handle, Action: *action.Action}); err == nil {
+				if item.Target.Page < 0 {
+					item.Target = d.target(w.p, info.ActionInfo.DestInfo)
+				}
+				if info.ActionInfo.URIPath != nil {
+					item.URI = *info.ActionInfo.URIPath
+				}
+			}
+		}
+		item.Children = d.outline(w, b)
+		items = append(items, item)
+		next, err := w.p.FPDFBookmark_GetNextSibling(&requests.FPDFBookmark_GetNextSibling{Document: d.handle, Bookmark: *b})
+		if err != nil {
+			break
+		}
+		b = next.Bookmark
 	}
 	return items
 }

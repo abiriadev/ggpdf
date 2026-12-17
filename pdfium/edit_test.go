@@ -152,9 +152,6 @@ func TestEncodeWritesANumberAsPDFReadsIt(t *testing.T) {
 }
 
 func TestAnOutlineThatLoopsEnds(t *testing.T) {
-	if testOptions().Library == "" {
-		t.Skip("go-pdfium's outline has no end for one that loops")
-	}
 	// Each of A, B and C has A for its first child.
 	doc := open(t, build([]object{
 		{1, 0, "<</Type/Catalog/Pages 2 0 R/Outlines 4 0 R>>"},
@@ -176,5 +173,29 @@ func TestAnOutlineThatLoopsEnds(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the outline of an outline that loops never ends")
+	}
+}
+
+func TestAnOutlineItemLeadsWhereItsActionDoes(t *testing.T) {
+	doc := open(t, build([]object{
+		{1, 0, "<</Type/Catalog/Pages 2 0 R/Outlines 4 0 R>>"},
+		{2, 0, "<</Type/Pages/Kids[3 0 R]/Count 1>>"},
+		{3, 0, "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>"},
+		{4, 0, "<</Type/Outlines/First 5 0 R/Last 6 0 R/Count 2>>"},
+		{5, 0, "<</Title(Go)/Parent 4 0 R/Next 6 0 R/A<</S/GoTo/D[3 0 R/XYZ 0 150 null]>>>>"},
+		{6, 0, "<</Title(Web)/Parent 4 0 R/Prev 5 0 R/A<</S/URI/URI(https://example.com/)>>>>"},
+	}))
+	items, err := doc.Outline(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("the outline is %+v", items)
+	}
+	if got := items[0].Target; got.Page != 0 || !got.HasAt || got.At.Y != 50 {
+		t.Errorf("Go leads to %+v, want page 0 at y 50", got)
+	}
+	if got := items[1].URI; got != "https://example.com/" {
+		t.Errorf("Web opens %q", got)
 	}
 }
