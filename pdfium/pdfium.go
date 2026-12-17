@@ -10,7 +10,7 @@
 // is kept and every later start takes a fraction of a second.
 //
 // An Engine runs one call at a time, whichever of its documents the call
-// is on.
+// is on; native engines, one between them all.
 package pdfium
 
 import (
@@ -48,14 +48,17 @@ type Options struct {
 
 	// Library is the path of a PDFium shared library, such as
 	// libpdfium.so, to run natively instead of the WebAssembly build. Empty
-	// runs WebAssembly, which needs nothing installed.
+	// runs WebAssembly, which needs nothing installed. It is run on Linux,
+	// macOS and Windows, on amd64 and arm64.
 	//
 	// A native PDFium starts at once and draws about twice as fast, but the
 	// application must ship the library for each system it runs on, and a
 	// document that crashes PDFium crashes the application with it: it runs
 	// in no sandbox. A process loads one library, and keeps it loaded: an
-	// Engine for another path fails. CacheDir and Fonts are not used; the
-	// library finds the system's fonts itself.
+	// Engine for another path fails. Native engines share the library and
+	// run one call at a time between them, so that more of them draw no
+	// faster, and a document read slowly holds up the others. CacheDir and
+	// Fonts are not used; the library finds the system's fonts itself.
 	Library string
 }
 

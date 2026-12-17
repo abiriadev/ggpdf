@@ -81,7 +81,9 @@ PDFium starts at once and draws pages about twice as fast. In return:
   on amd64 or arm64.
 - It runs in no sandbox: a document that crashes PDFium crashes the
   application with it. WebAssembly keeps a fault inside the engine.
-- A process loads one library and keeps it; engines share it.
+- A process loads one library and keeps it. Its engines share it and run
+  one call at a time between them, where WebAssembly engines run side by
+  side.
 
 WebAssembly stays the default, and the one to use unless the start or the
 speed of drawing matters more than these.
