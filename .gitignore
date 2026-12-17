@@ -7,3 +7,6 @@
 
 # `go build` inside an example directory drops a binary named after it.
 /examples/viewer/viewer
+
+# `nix build` links its output here.
+/result
